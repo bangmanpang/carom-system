@@ -752,10 +752,12 @@ html, body {
   display: inline-block;
 }
 
-.dot-cue { background: var(--accent-cue); }
-.dot-1c  { background: var(--accent-1c); }
-.dot-3c  { background: var(--accent-3c); }
-.dot-4c  { background: #a78bfa; }
+.dot-cue    { background: var(--accent-cue); }
+.dot-1c     { background: var(--accent-1c); }
+.dot-3c     { background: var(--accent-3c); }
+.dot-4c     { background: #a78bfa; }
+.dot-white  { background: #f8fafc; }
+.dot-yellow { background: #facc15; }
 
 .legend-note {
   font-size: 10px;
