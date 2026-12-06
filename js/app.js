@@ -47,6 +47,8 @@
 
   function cacheDom() {
     dom.appShell = document.getElementById('appShell');
+    dom.tableStage = document.getElementById('tableStage');
+    dom.canvasFrame = document.getElementById('canvasFrame');
     dom.canvas = document.getElementById('billiardCanvas');
     dom.btnMirror = document.getElementById('btnMirror');
     dom.mirrorLabel = document.getElementById('mirrorLabel');
@@ -111,10 +113,43 @@
       });
   }
 
+  /**
+   * Fit the billiard table cleanly inside the remaining viewport height (.table-stage)
+   * while strictly preserving the exact 2:1 playing surface aspect ratio.
+   */
+  function fitCanvasToViewport() {
+    if (!dom.tableStage || !dom.canvasFrame || !renderer) return;
+    var availW = dom.tableStage.clientWidth;
+    var availH = dom.tableStage.clientHeight;
+    if (availW <= 0 || availH <= 0) return;
+
+    var aspect = renderer.logicalWidth / renderer.logicalHeight;
+    var fitH = availH;
+    var fitW = fitH * aspect;
+
+    if (fitW > availW) {
+      fitW = availW;
+      fitH = fitW / aspect;
+    }
+
+    dom.canvasFrame.style.width = Math.max(180, Math.floor(fitW)) + 'px';
+    dom.canvasFrame.style.height = Math.max(180, Math.floor(fitH)) + 'px';
+  }
+
+  function loadMascotImage() {
+    var img = new Image();
+    img.onload = function () {
+      renderer.setMascotImage(img);
+      renderScene();
+    };
+    img.src = 'assets/mascot.png';
+  }
+
   function init() {
     cacheDom();
     renderer = new global.TableRenderer(dom.canvas);
     bindEvents();
+    loadMascotImage();
 
     loadStages().then(function (stages) {
       state.stages = stages;
@@ -123,6 +158,7 @@
       updateCalculatorUI();
       updateQuizProgressBadge();
       recalculateBankRoutes(true);
+      fitCanvasToViewport();
       renderScene();
     });
   }
@@ -136,12 +172,23 @@
   }
 
   function bindEvents() {
+    // Keep exact 2:1 table fitted inside phone viewport on resize / rotation
+    window.addEventListener('resize', function () {
+      fitCanvasToViewport();
+    });
+    window.addEventListener('orientationchange', function () {
+      setTimeout(fitCanvasToViewport, 120);
+    });
+
     // Horizontal flip (좌우 반전) toggle
     dom.btnMirror.addEventListener('click', function () {
       state.mirrored = !state.mirrored;
       renderer.setMirrored(state.mirrored);
       updateDirectionLabels();
-      renderScene();
+      requestAnimationFrame(function () {
+        fitCanvasToViewport();
+        renderScene();
+      });
     });
 
     // Orientation toggle
@@ -159,7 +206,10 @@
         dom.orientLabel.textContent = '세로';
       }
       updateDirectionLabels();
-      renderScene();
+      requestAnimationFrame(function () {
+        fitCanvasToViewport();
+        renderScene();
+      });
     });
 
     // Mode tabs
@@ -239,6 +289,7 @@
       state.hintVisible = !state.hintVisible;
       dom.quizHintText.classList.toggle('hidden', !state.hintVisible);
       dom.btnHintToggle.textContent = state.hintVisible ? '💡 힌트 숨기기' : '💡 힌트 보기';
+      requestAnimationFrame(fitCanvasToViewport);
     });
 
     // Quiz retry / next stage buttons
@@ -313,7 +364,10 @@
       stopPulseLoop();
       recalculateBankRoutes(false);
     }
-    renderScene();
+    requestAnimationFrame(function () {
+      fitCanvasToViewport();
+      renderScene();
+    });
   }
 
   /* ==================== Calculator Mode ==================== */
@@ -495,6 +549,7 @@
     } else {
       dom.quizFeedback.classList.add('hidden');
     }
+    requestAnimationFrame(fitCanvasToViewport);
   }
 
   function submitQuizChoice(chosen1CVal) {

@@ -19,11 +19,16 @@
     this.ctx = canvas.getContext('2d');
     this.orientation = 'portrait'; // 'portrait' | 'landscape'
     this.mirrored = false;         // false: default, true: horizontal flip (좌우 반전)
+    this.mascotImg = null;         // Optional club mascot character image
     this.logicalWidth = PLAY_SHORT + FRAME * 2;  // 408
     this.logicalHeight = PLAY_LONG + FRAME * 2;  // 708
     this.dpr = Math.min(window.devicePixelRatio || 1, 3);
     this._setupCanvasSize();
   }
+
+  TableRenderer.prototype.setMascotImage = function (img) {
+    this.mascotImg = img;
+  };
 
   TableRenderer.prototype.setMirrored = function (mirrored) {
     this.mirrored = Boolean(mirrored);
@@ -290,20 +295,56 @@
       ctx.fill();
     }
 
-    // Subtle center watermark
+    // Club Mascot (조용철) circular emblem imprinted cleanly at center of table felt
     var center = this.tableToCanvas(4, 2);
-    ctx.font = '700 11px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    if (mode === 'bank') {
-      ctx.fillText('BANK SYSTEM', center.x, center.y - 7);
-      ctx.font = '600 9px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
-      ctx.fillText('3 · 4 · 5 CUSHION', center.x, center.y + 7);
+    if (this.mascotImg && this.mascotImg.complete && this.mascotImg.naturalWidth > 0) {
+      var emblemR = 54;
+      ctx.save();
+      ctx.globalAlpha = 0.42;
+
+      // Soft ambient halo behind emblem
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, emblemR + 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(4, 28, 52, 0.45)';
+      ctx.fill();
+
+      // Circular clip for the mascot illustration
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, emblemR, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(
+        this.mascotImg,
+        center.x - emblemR,
+        center.y - emblemR,
+        emblemR * 2,
+        emblemR * 2
+      );
+      ctx.restore();
+
+      // Subtle gold tournament emblem ring
+      ctx.beginPath();
+      ctx.arc(center.x, center.y, emblemR, 0, Math.PI * 2);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+      ctx.stroke();
+
+      // Neat club mascot ribbon caption below emblem
+      ctx.globalAlpha = 0.58;
+      ctx.font = '800 9.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = '#fef3c7';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★ 공육이 마스코트 · 조용철 ★', center.x, center.y + emblemR + 12);
+      ctx.restore();
     } else {
-      ctx.fillText('FIVE & HALF', center.x, center.y - 7);
+      ctx.font = '700 11px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(mode === 'bank' ? 'BANK SYSTEM' : 'FIVE & HALF', center.x, center.y - 7);
       ctx.font = '600 9px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
-      ctx.fillText('3-CUSHION SYSTEM', center.x, center.y + 7);
+      ctx.fillText('공육이 · 3-CUSHION', center.x, center.y + 7);
     }
     ctx.restore();
   };
