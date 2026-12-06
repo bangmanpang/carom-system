@@ -384,15 +384,11 @@
     if (shot.valid) {
       dom.calc1CVal.textContent = String(shot.c1Val);
       dom.calc1CChip.classList.remove('invalid');
-      var c4Text = '';
-      if (shot.points.c4) {
-        c4Text = shot.points.c4.rail === 'short'
-          ? ' → 4C(단 ' + shot.points.c4.v.toFixed(1) + ')'
-          : ' → 4C(장 ' + shot.points.c4.u.toFixed(1) + ')';
-      }
+      var c2Text = (shot.c2Val !== null && shot.c2Val !== undefined) ? ('2C(' + shot.c2Val + ')') : '2C';
+      var c4Text = shot.c4Info ? (' → 4C(' + shot.c4Info.label + ')') : '';
       var prefix = shot.isFreePos ? '연장 수구(' : '수구(';
       dom.calcStatusText.textContent =
-        prefix + shot.cueVal + ') → 1C(' + shot.c1Val + ') → 2C → 3C(' + shot.c3Val + ')' + c4Text;
+        prefix + shot.cueVal + ') → 1C(' + shot.c1Val + ') → ' + c2Text + ' → 3C(' + shot.c3Val + ')' + c4Text;
       dom.calcStatusText.classList.remove('warning');
     } else {
       dom.calc1CVal.textContent = '불가';
@@ -446,9 +442,10 @@
     var activeRoute = state.bankRoutes[state.selectedBankRouteIndex] || state.bankRoutes[0];
     dom.bankSummaryTitle.textContent =
       (state.selectedBankRouteIndex + 1) + '순위 · ' + activeRoute.patternName;
+    var extraCoords = ' · 2C ' + activeRoute.c2Val;
+    if (activeRoute.c4Info) extraCoords += ' · 4C ' + activeRoute.c4Info.label;
     dom.bankSummaryDetail.textContent =
-      '수구 ' + activeRoute.cueVal + ' − 1C ' + activeRoute.c1Val + ' = 3C ' + activeRoute.c3Val +
-      ' · 이동 ' + activeRoute.totalLength + '칸 (총 ' + state.bankRoutes.length + '개)';
+      '수구 ' + activeRoute.cueVal + ' − 1C ' + activeRoute.c1Val + ' = 3C ' + activeRoute.c3Val + extraCoords;
 
     for (var i = 0; i < state.bankRoutes.length; i++) {
       (function (idx, route) {
@@ -875,6 +872,7 @@
         target3CVal: state.target3CVal,
         calcYellowPos: state.calcYellowPos,
         active1CVal: shot.valid ? shot.c1Val : null,
+        active2CVal: shot.valid ? shot.c2Val : null,
         dragging: state.dragging,
         shot: shot
       });
@@ -896,6 +894,7 @@
         cueVal: state.currentStage.cueBallPos.systemValue,
         target3CVal: state.currentStage.target3CushionPos.systemValue,
         active1CVal: state.quizAnswered ? state.currentStage.correct1CushionValue : state.hovered1CVal,
+        active2CVal: (state.quizAnswered && state.quizCorrectShot) ? state.quizCorrectShot.c2Val : null,
         quizAnswered: state.quizAnswered,
         quizChosen1C: state.quizChosen1C,
         quizIsCorrect: state.quizIsCorrect,

@@ -177,6 +177,37 @@
   }
 
   /**
+   * 2nd Cushion coordinate (10 per diamond from 1C corner v=4 toward 3C corner v=0: 0..40)
+   */
+  function getSecondCushionVal(p2) {
+    if (!p2) return null;
+    return Math.round((4 - clamp(p2.v, 0, 4)) * 10);
+  }
+
+  /**
+   * 4th Cushion coordinate aligned with the printed rail numbers:
+   *  - Short rail (u = 0): matches Cue Short Rail scale 50..90 (50 + v * 10) -> "단 72"
+   *  - Opposite Long rail (v = 4): matches 1C Long Rail scale 0..80 ((8 - u) * 10) -> "장 70"
+   */
+  function getFourthCushionInfo(p4) {
+    if (!p4) return null;
+    if (p4.rail === 'short' || p4.u <= 0.001) {
+      var shortVal = Math.round(50 + clamp(p4.v, 0, 4) * 10);
+      return {
+        rail: 'short',
+        val: shortVal,
+        label: '단 ' + shortVal
+      };
+    }
+    var longVal = Math.round((8 - clamp(p4.u, 0, 8)) * 10);
+    return {
+      rail: 'long',
+      val: longVal,
+      label: '장 ' + longVal
+    };
+  }
+
+  /**
    * Compute the 4th Cushion (4C) contact point via exact 1st-degree linear reflection
    * off the 3rd Cushion (P3) using incoming direction P2 -> P3.
    */
@@ -461,7 +492,9 @@
       reason: '',
       cueVal: cueVal,
       c1Val: c1Val,
+      c2Val: getSecondCushionVal(p2),
       c3Val: target3CVal,
+      c4Info: getFourthCushionInfo(p4),
       points: {
         cue: { u: uQ, v: vQ },
         railOrigin: { u: originHit.u, v: originHit.v },
@@ -517,7 +550,9 @@
       reason: '',
       cueVal: cueVal,
       c1Val: c1Val,
+      c2Val: getSecondCushionVal(p2),
       c3Val: target3CVal,
+      c4Info: getFourthCushionInfo(p4),
       points: {
         cue: pCue,
         c1: p1,
@@ -910,8 +945,16 @@
                 }
 
                 var c1Rounded = round1(solvedC1);
+                var c2Rounded = getSecondCushionVal(solvedCh.bounces[1]);
                 var c3Rounded = round1(solvedCh.c3Val);
                 var cueRounded = round1(c1Rounded + c3Rounded);
+                var c4BounceLocal = solvedCh.bounces.length >= 4
+                  ? { u: solvedCh.bounces[3].u, v: solvedCh.bounces[3].v, rail: 'short' }
+                  : null;
+                var c4InfoBank = c4BounceLocal ? getFourthCushionInfo(c4BounceLocal) : null;
+                var c5ValBank = solvedCh.bounces.length >= 5
+                  ? Math.round((8 - clamp(solvedCh.bounces[4].u, 0, 8)) * 10)
+                  : null;
 
                 var candidate = {
                   id: sym.id,
@@ -921,7 +964,10 @@
                   patternName: classifyBankPattern(bankCount),
                   cueVal: cueRounded,
                   c1Val: c1Rounded,
+                  c2Val: c2Rounded,
                   c3Val: c3Rounded,
+                  c4Info: c4InfoBank,
+                  c5Val: c5ValBank,
                   railOrigin: fromSymLocal(solvedCh.railOrigin, sym),
                   bounces: globalBounces,
                   polyline: globalPoly,

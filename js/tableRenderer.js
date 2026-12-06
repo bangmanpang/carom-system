@@ -186,6 +186,7 @@
       var bankNumState = {
         cueVal: state.selectedBankRoute ? state.selectedBankRoute.cueVal : -999,
         active1CVal: state.selectedBankRoute ? state.selectedBankRoute.c1Val : null,
+        active2CVal: state.selectedBankRoute ? state.selectedBankRoute.c2Val : null,
         target3CVal: state.selectedBankRoute ? state.selectedBankRoute.c3Val : -999
       };
       this._drawDiamondsAndNumbers(ctx, bankNumState, activeSym);
@@ -507,6 +508,35 @@
       ctx.font = (isHighlighted3C ? '800 10.5px' : '700 9.5px') + ' "Pretendard", system-ui, sans-serif';
       ctx.fillStyle = isHighlighted3C ? '#ffe4e6' : '#fda4af';
       ctx.fillText(ta.label, tx, ty + 0.5);
+    }
+
+    // 5. 2nd Cushion Numbers (2쿠션수: 10, 20, 30 from 1C corner -> 3C corner) on inner 2C rail edge
+    var secondAnchors = [
+      { v: 3, val: 10, label: '10' },
+      { v: 2, val: 20, label: '20' },
+      { v: 1, val: 30, label: '30' }
+    ];
+    for (var s2 = 0; s2 < secondAnchors.length; s2++) {
+      var sa = secondAnchors[s2];
+      var sp2 = this._symTableToCanvas(8, sa.v, sym);
+      var isHighlighted2C = state.active2CVal !== null && state.active2CVal !== undefined && Math.abs(state.active2CVal - sa.val) < 2.2;
+      var s2x = isPortrait ? sp2.x : sp2.x - 16 * mx;
+      var s2y = isPortrait ? sp2.y + 15 * my : sp2.y;
+
+      ctx.save();
+      this._roundRect(ctx, s2x - 10, s2y - 7.5, 20, 15, 4);
+      ctx.fillStyle = isHighlighted2C ? 'rgba(45, 212, 191, 0.38)' : 'rgba(6, 26, 46, 0.48)';
+      ctx.fill();
+      if (isHighlighted2C) {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#5eead4';
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.font = (isHighlighted2C ? '800 10px' : '700 9px') + ' "Pretendard", system-ui, sans-serif';
+      ctx.fillStyle = isHighlighted2C ? '#ccfbf1' : '#5eead4';
+      ctx.fillText(sa.label, s2x, s2y + 0.5);
     }
 
     ctx.restore();
@@ -850,35 +880,21 @@
     }
 
     if (style.showBadges) {
-      // Cushion bounce badges: 1C, 2C, and 4C (3C is marked by target ball)
+      // Cushion bounce badges: 1C, 2C, and 4C (3C is marked by red target ball)
       this._drawCushionBadge(ctx, p1.x, p1.y, '1C', style.lineColor);
-      this._drawCushionBadge(ctx, p2.x, p2.y, '2C', '#94a3b8');
+      this._drawCushionBadge(ctx, p2.x, p2.y, '2C', '#2dd4bf');
       if (p4) {
         this._drawCushionBadge(ctx, p4.x, p4.y, '4C', '#a78bfa');
       }
 
-      // Floating 1C value pill slightly inside cloth next to 1C
-      var isPortrait = this.orientation === 'portrait';
-      var mx = this.mirrored ? -1 : 1;
-      var pillX = isPortrait ? p1.x + 34 * mx : p1.x;
-      var pillY = isPortrait ? p1.y : p1.y + 24;
-      pillX = Math.max(FRAME + 32, Math.min(this.logicalWidth - FRAME - 32, pillX));
-      pillY = Math.max(FRAME + 20, Math.min(this.logicalHeight - FRAME - 20, pillY));
-
-      var label = '1C: ' + shot.c1Val;
-      ctx.font = '800 11px "Pretendard", system-ui, sans-serif';
-      var tw = ctx.measureText(label).width;
-      this._roundRect(ctx, pillX - tw / 2 - 8, pillY - 10, tw + 16, 20, 10);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-      ctx.fill();
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = style.lineColor;
-      ctx.stroke();
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, pillX, pillY + 0.5);
+      // Floating coordinate pills for 1C, 2C, and 4C
+      this._drawCoordPill(ctx, p1, '1C: ' + shot.c1Val, style.lineColor, 34, 24);
+      if (shot.c2Val !== null && shot.c2Val !== undefined) {
+        this._drawCoordPill(ctx, p2, '2C: ' + shot.c2Val, '#2dd4bf', 32, 30);
+      }
+      if (p4 && shot.c4Info) {
+        this._drawCoordPill(ctx, p4, '4C: ' + shot.c4Info.label, '#a78bfa', 38, 28);
+      }
     } else if (style.isMissed) {
       // Mark missed landing point with an X marker
       ctx.beginPath();
@@ -976,33 +992,27 @@
       // Cushion bounce badges 1C .. NC
       for (var b = 0; b < route.bounces.length; b++) {
         var bp = canvasPts[b + 1];
-        var badgeColor = b === 0 ? col.line : (b === 2 ? '#fb7185' : (b === route.bounces.length - 1 ? '#34d399' : '#94a3b8'));
+        var badgeColor = b === 0 ? col.line
+          : (b === 1 ? '#2dd4bf'
+          : (b === 2 ? '#fb7185'
+          : (b === 3 ? '#a78bfa' : '#34d399')));
         this._drawCushionBadge(ctx, bp.x, bp.y, (b + 1) + 'C', badgeColor);
       }
 
-      // Floating 1C Five & Half value pill near 1st cushion bounce
-      var bp1 = canvasPts[1];
-      var center = this.tableToCanvas(4, 2);
-      var vx = center.x - bp1.x;
-      var vy = center.y - bp1.y;
-      var vLen = Math.hypot(vx, vy) || 1;
-      var pillX = Math.max(FRAME + 36, Math.min(this.logicalWidth - FRAME - 36, bp1.x + (vx / vLen) * 32));
-      var pillY = Math.max(FRAME + 18, Math.min(this.logicalHeight - FRAME - 18, bp1.y + (vy / vLen) * 24));
-
-      var aimLabel = '1C: ' + route.c1Val;
-      ctx.font = '800 10.5px "Pretendard", system-ui, sans-serif';
-      var tw = ctx.measureText(aimLabel).width;
-      this._roundRect(ctx, pillX - tw / 2 - 8, pillY - 10, tw + 16, 20, 10);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-      ctx.fill();
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = col.line;
-      ctx.stroke();
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(aimLabel, pillX, pillY + 0.5);
+      // Floating Five & Half coordinate pills for 1C, 2C, 3C, 4C (and 5C)
+      this._drawCoordPill(ctx, canvasPts[1], '1C: ' + route.c1Val, col.line, 34, 24);
+      if (route.c2Val !== null && route.c2Val !== undefined && canvasPts[2]) {
+        this._drawCoordPill(ctx, canvasPts[2], '2C: ' + route.c2Val, '#2dd4bf', 32, 30);
+      }
+      if (route.c3Val !== null && route.c3Val !== undefined && canvasPts[3]) {
+        this._drawCoordPill(ctx, canvasPts[3], '3C: ' + route.c3Val, '#fb7185', 34, 24);
+      }
+      if (route.c4Info && canvasPts[4]) {
+        this._drawCoordPill(ctx, canvasPts[4], '4C: ' + route.c4Info.label, '#a78bfa', 38, 28);
+      }
+      if (route.c5Val !== null && route.c5Val !== undefined && canvasPts[5]) {
+        this._drawCoordPill(ctx, canvasPts[5], '5C: ' + route.c5Val, '#34d399', 34, 24);
+      }
 
       ctx.restore();
     } else {
@@ -1137,6 +1147,39 @@
     ctx.closePath();
     ctx.fillStyle = color;
     ctx.fill();
+    ctx.restore();
+  };
+
+  TableRenderer.prototype._drawCoordPill = function (ctx, anchorPt, label, borderColor, pushX, pushY) {
+    if (!anchorPt) return;
+    var center = this.tableToCanvas(4, 2);
+    var dx = center.x - anchorPt.x;
+    var dy = center.y - anchorPt.y;
+    var len = Math.hypot(dx, dy) || 1;
+
+    ctx.save();
+    ctx.font = '800 9.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+    var tw = ctx.measureText(label).width;
+    var halfW = tw / 2 + 7;
+    var halfH = 9;
+
+    var px = anchorPt.x + (dx / len) * (pushX || 32);
+    var py = anchorPt.y + (dy / len) * (pushY || 26);
+
+    px = Math.max(FRAME + halfW + 4, Math.min(this.logicalWidth - FRAME - halfW - 4, px));
+    py = Math.max(FRAME + halfH + 4, Math.min(this.logicalHeight - FRAME - halfH - 4, py));
+
+    this._roundRect(ctx, px - halfW, py - halfH, halfW * 2, halfH * 2, 9);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.fill();
+    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = borderColor;
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, px, py + 0.5);
     ctx.restore();
   };
 
