@@ -630,41 +630,25 @@
     return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
   }
 
-  function classifyBankPattern(bankCount, seqList) {
-    var joined = seqList.join('');
-    var longCount = 0;
-    var shortCount = 0;
+  function isAlternatingLongShort(seqList) {
     for (var i = 0; i < seqList.length; i++) {
-      if (seqList[i] === '장') longCount++;
-      else shortCount++;
+      var expected = (i % 2 === 0) ? '장' : '단';
+      if (seqList[i] !== expected) return false;
     }
+    return true;
+  }
 
-    if (bankCount === 3) {
-      if (shortCount === 0) return '더블 레일 (장장장)';
-      if (longCount === 0) return '단쿠션 왕복 (단단단)';
-      if (joined === '장단장') return '대회전형 3뱅크';
-      if (joined === '단장단') return '종단 3뱅크';
-      return '횡단 3뱅크';
-    }
-    if (bankCount === 4) {
-      if (shortCount === 0) return '지그재그 4뱅크';
-      if (longCount === 0) return '단쿠션 4뱅크';
-      if (longCount === 2 && shortCount === 2) return '대회전 4뱅크';
-      return '복합 4뱅크';
-    }
-    if (bankCount === 5) {
-      if (shortCount === 0) return '지그재그 5뱅크';
-      if (longCount === 3 && shortCount === 2) return '대회전 5뱅크';
-      if (longCount === 2 && shortCount === 3) return '종단 대회전 5뱅크';
-      return '복합 5뱅크';
-    }
+  function classifyBankPattern(bankCount) {
+    if (bankCount === 3) return '3뱅크 (장-단-장)';
+    if (bankCount === 4) return '4뱅크 (장-단-장-단)';
+    if (bankCount === 5) return '5뱅크 (장-단-장-단-장)';
     return bankCount + '뱅크';
   }
 
   /**
    * Pure 1st-degree linear mirror-unfolding algorithm (zero physics simulation):
-   * Finds all clean N-cushion (3, 4, or 5 bank) paths from cuePos (u, v) to targetPos (u, v)
-   * on the canonical 8 x 4 international carom table, ranked by real-world playability.
+   * Finds strictly alternating Long-Short-Long... (장-단-장 / 장-단-장-단 / 장-단-장-단-장)
+   * N-cushion bank paths from cuePos (u, v) to targetPos (u, v), ranked up to Top 4.
    */
   function findBankPaths(cuePos, targetPos, bankCount) {
     var W = 8;
@@ -674,12 +658,19 @@
     var uB = clamp(targetPos.u, 0.25, W - 0.25);
     var vB = clamp(targetPos.v, 0.25, H - 0.25);
 
+    // Strict alternating 장-단-장... requires exact short/long counts:
+    //   3-bank (장-단-장):       |m| = 1, |n| = 2
+    //   4-bank (장-단-장-단):    |m| = 2, |n| = 2
+    //   5-bank (장-단-장-단-장): |m| = 2, |n| = 3
+    var reqShort = Math.floor(bankCount / 2);
+    var reqLong = Math.ceil(bankCount / 2);
+    var mCandidates = [reqShort, -reqShort];
+    var nCandidates = [reqLong, -reqLong];
+
     var routes = [];
 
-    for (var m = -bankCount; m <= bankCount; m++) {
-      var rem = bankCount - Math.abs(m);
-      var nCandidates = rem === 0 ? [0] : [rem, -rem];
-
+    for (var mi = 0; mi < mCandidates.length; mi++) {
+      var m = mCandidates[mi];
       for (var ni = 0; ni < nCandidates.length; ni++) {
         var n = nCandidates[ni];
 
@@ -801,6 +792,9 @@
         }
         polyline.push({ u: uB, v: vB });
 
+        // Enforce strict alternating 장-단-장(-단)(-장) sequence only
+        if (!isAlternatingLongShort(seqList)) continue;
+
         // Reject paths that prematurely collide with Target Ball B before completing N cushions
         var earlyKiss = false;
         for (var si = 0; si < bankCount; si++) {
@@ -838,7 +832,7 @@
           m: m,
           n: n,
           sequence: seqList.join('-'),
-          patternName: classifyBankPattern(bankCount, seqList),
+          patternName: classifyBankPattern(bankCount),
           bounces: bounces,
           polyline: polyline,
           firstCushionAim: firstBounce.railType + ' ' + firstBounce.diamondVal.toFixed(1),
@@ -854,7 +848,7 @@
       return a.score - b.score;
     });
 
-    return routes.slice(0, 6);
+    return routes.slice(0, 4);
   }
 
   global.SystemMath = {

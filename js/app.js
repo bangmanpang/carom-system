@@ -18,8 +18,8 @@
 
     // Bank mode state (free 2-ball placement on 8 x 4 canonical table)
     bankCount: 3,             // 3 | 4 | 5
-    bankCuePos: { u: 1.6, v: 1.1 },
-    bankTargetPos: { u: 6.2, v: 2.8 },
+    bankCuePos: { u: 2.8, v: 1.4 },
+    bankTargetPos: { u: 5.2, v: 2.5 },
     bankRoutes: [],
     selectedBankRouteIndex: 0,
 
@@ -292,7 +292,7 @@
     dom.legendFiveHalf.classList.toggle('hidden', isBank);
     dom.legendBank.classList.toggle('hidden', !isBank);
     dom.legendNote.innerHTML = isBank
-      ? '원리: <strong>거울 대칭 1차 직선 전개</strong> · 두 공을 드래그하면 3·4·5뱅크 유효 경로를 즉시 탐색합니다.'
+      ? '원리: <strong>장-단-장 교대 1차 직선 전개</strong> · 두 공을 배치하면 유효한 장-단-장 3·4·5뱅크(최대 4순위)를 계산합니다.'
       : '공식: <strong>수구수 − 3쿠션수 = 1쿠션수</strong> · 4쿠션 지점까지 1차 선형 반사 경로 표시';
 
     if (isCalc) {
@@ -375,7 +375,7 @@
 
     if (!state.bankRoutes || state.bankRoutes.length === 0) {
       dom.bankSummaryTitle.textContent =
-        '현재 배치에서 키스 없이 도달하는 ' + state.bankCount + '뱅크 경로가 없습니다.';
+        '현재 배치에서 장-단-장 ' + state.bankCount + '뱅크 유효 경로가 없습니다.';
       dom.bankSummaryDetail.textContent =
         '흰 공(수구) 또는 빨간 공(목표)을 드래그하거나 다른 뱅크 수(3·4·5뱅크)를 선택해 보세요.';
       return;
@@ -383,11 +383,10 @@
 
     var activeRoute = state.bankRoutes[state.selectedBankRouteIndex] || state.bankRoutes[0];
     dom.bankSummaryTitle.textContent =
-      '추천 ' + (state.selectedBankRouteIndex + 1) + '순위 · ' + activeRoute.patternName +
-      ' (' + activeRoute.sequence + ')';
+      (state.selectedBankRouteIndex + 1) + '순위 · ' + activeRoute.patternName;
     dom.bankSummaryDetail.textContent =
       '1쿠션 조준: ' + activeRoute.firstCushionAim + ' · 입사각 ' + activeRoute.angleDeg +
-      '° · 총 이동거리 ' + activeRoute.totalLength + '칸 (후보 ' + state.bankRoutes.length + '개)';
+      '° · 이동거리 ' + activeRoute.totalLength + '칸 (총 ' + state.bankRoutes.length + '개 경로)';
 
     for (var i = 0; i < state.bankRoutes.length; i++) {
       (function (idx, route) {
