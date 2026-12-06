@@ -312,12 +312,12 @@
       ctx.fill();
     }
 
-    // Club Mascot circular emblem imprinted cleanly at center of table felt (larger, no caption text)
+    // Club Mascot circular emblem imprinted cleanly at center of table felt (large, no caption text)
     var center = this.tableToCanvas(4, 2);
     if (this.mascotImg && this.mascotImg.complete && this.mascotImg.naturalWidth > 0) {
-      var emblemR = 88;
+      var emblemR = 122;
       ctx.save();
-      ctx.globalAlpha = 0.44;
+      ctx.globalAlpha = 0.52;
 
       // Soft ambient halo behind emblem
       ctx.beginPath();
