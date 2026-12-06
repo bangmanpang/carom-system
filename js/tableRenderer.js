@@ -162,6 +162,12 @@
     return { x: p.x, y: p.y - 24 };
   };
 
+  TableRenderer.prototype._symTableToCanvas = function (u, v, sym) {
+    var su = (sym && sym.flipU) ? (8 - u) : u;
+    var sv = (sym && sym.flipV) ? (4 - v) : v;
+    return this.tableToCanvas(su, sv);
+  };
+
   /**
    * Main render entry point.
    */
@@ -174,11 +180,21 @@
     this._drawGridAndSpots(ctx, state.mode);
 
     if (state.mode === 'bank') {
-      this._drawBankRailDiamondsAndRuler(ctx, state);
+      var activeSym = (state.selectedBankRoute && state.selectedBankRoute.sym)
+        ? state.selectedBankRoute.sym
+        : { flipU: false, flipV: false };
+      var bankNumState = {
+        cueVal: state.selectedBankRoute ? state.selectedBankRoute.cueVal : -999,
+        active1CVal: state.selectedBankRoute ? state.selectedBankRoute.c1Val : null,
+        target3CVal: state.selectedBankRoute ? state.selectedBankRoute.c3Val : -999
+      };
+      this._drawDiamondsAndNumbers(ctx, bankNumState, activeSym);
+      this._drawRailRoleTags(ctx, activeSym);
       this._drawBankScene(ctx, state);
     } else {
-      this._drawDiamondsAndNumbers(ctx, state);
-      this._drawRailRoleTags(ctx);
+      var defaultSym = { flipU: false, flipV: false };
+      this._drawDiamondsAndNumbers(ctx, state, defaultSym);
+      this._drawRailRoleTags(ctx, defaultSym);
       if (state.mode === 'calculator') {
         this._drawCalculatorScene(ctx, state);
       } else {
@@ -295,17 +311,17 @@
       ctx.fill();
     }
 
-    // Club Mascot (조용철) circular emblem imprinted cleanly at center of table felt
+    // Club Mascot circular emblem imprinted cleanly at center of table felt (larger, no caption text)
     var center = this.tableToCanvas(4, 2);
     if (this.mascotImg && this.mascotImg.complete && this.mascotImg.naturalWidth > 0) {
-      var emblemR = 54;
+      var emblemR = 88;
       ctx.save();
-      ctx.globalAlpha = 0.42;
+      ctx.globalAlpha = 0.44;
 
       // Soft ambient halo behind emblem
       ctx.beginPath();
       ctx.arc(center.x, center.y, emblemR + 4, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(4, 28, 52, 0.45)';
+      ctx.fillStyle = 'rgba(4, 28, 52, 0.4)';
       ctx.fill();
 
       // Circular clip for the mascot illustration
@@ -325,26 +341,19 @@
       // Subtle gold tournament emblem ring
       ctx.beginPath();
       ctx.arc(center.x, center.y, emblemR, 0, Math.PI * 2);
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
       ctx.stroke();
 
-      // Neat club mascot ribbon caption below emblem
-      ctx.globalAlpha = 0.58;
-      ctx.font = '800 9.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
-      ctx.fillStyle = '#fef3c7';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('★ 공육이 마스코트 · 조용철 ★', center.x, center.y + emblemR + 12);
       ctx.restore();
     } else {
       ctx.font = '700 11px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
       ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(mode === 'bank' ? 'BANK SYSTEM' : 'FIVE & HALF', center.x, center.y - 7);
+      ctx.fillText(mode === 'bank' ? 'FIVE & HALF BANK' : 'FIVE & HALF', center.x, center.y - 7);
       ctx.font = '600 9px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
-      ctx.fillText('공육이 · 3-CUSHION', center.x, center.y + 7);
+      ctx.fillText('3-CUSHION SYSTEM', center.x, center.y + 7);
     }
     ctx.restore();
   };
@@ -367,9 +376,16 @@
     ctx.restore();
   };
 
-  TableRenderer.prototype._drawDiamondsAndNumbers = function (ctx, state) {
+  TableRenderer.prototype._drawDiamondsAndNumbers = function (ctx, state, sym) {
     var isPortrait = this.orientation === 'portrait';
-    var mx = this.mirrored ? -1 : 1;
+    var flipU = Boolean(sym && sym.flipU);
+    var flipV = Boolean(sym && sym.flipV);
+    var mx = isPortrait
+      ? ((this.mirrored !== flipV) ? -1 : 1)
+      : ((this.mirrored !== flipU) ? -1 : 1);
+    var my = isPortrait
+      ? (flipU ? -1 : 1)
+      : (flipV ? -1 : 1);
     var SM = global.SystemMath;
 
     ctx.save();
@@ -377,25 +393,23 @@
     ctx.textBaseline = 'middle';
 
     // 1. Physical inlaid diamonds along all 4 rails
-    // Long rails (u = 1..7, v = 0 and v = 4)
     for (var u = 1; u <= 7; u++) {
-      var p1C = this.tableToCanvas(u, 4);
-      var p3C = this.tableToCanvas(u, 0);
+      var p1C = this._symTableToCanvas(u, 4, sym);
+      var p3C = this._symTableToCanvas(u, 0, sym);
       if (isPortrait) {
         this._drawDiamondShape(ctx, p1C.x - 23 * mx, p1C.y, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
         this._drawDiamondShape(ctx, p3C.x + 23 * mx, p3C.y, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
       } else {
-        this._drawDiamondShape(ctx, p1C.x, p1C.y - 23, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
-        this._drawDiamondShape(ctx, p3C.x, p3C.y + 23, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
+        this._drawDiamondShape(ctx, p1C.x, p1C.y - 23 * my, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
+        this._drawDiamondShape(ctx, p3C.x, p3C.y + 23 * my, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
       }
     }
-    // Short rails (v = 1..3, u = 0 and u = 8)
     for (var v = 1; v <= 3; v++) {
-      var pCueShort = this.tableToCanvas(0, v);
-      var p2C = this.tableToCanvas(8, v);
+      var pCueShort = this._symTableToCanvas(0, v, sym);
+      var p2C = this._symTableToCanvas(8, v, sym);
       if (isPortrait) {
-        this._drawDiamondShape(ctx, pCueShort.x, pCueShort.y + 23, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
-        this._drawDiamondShape(ctx, p2C.x, p2C.y - 23, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
+        this._drawDiamondShape(ctx, pCueShort.x, pCueShort.y + 23 * my, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
+        this._drawDiamondShape(ctx, p2C.x, p2C.y - 23 * my, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
       } else {
         this._drawDiamondShape(ctx, pCueShort.x - 23 * mx, pCueShort.y, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
         this._drawDiamondShape(ctx, p2C.x + 23 * mx, p2C.y, 4.3, '#e8d5a3', 'rgba(0,0,0,0.45)');
@@ -406,14 +420,14 @@
     var firstAnchors = SM.FIRST_CUSHION_ANCHORS;
     for (var i = 0; i < firstAnchors.length; i++) {
       var fa = firstAnchors[i];
-      var fp = this.tableToCanvas(fa.u, fa.v);
-      var isHighlighted1C = state.active1CVal !== null && Math.abs(state.active1CVal - fa.val) < 1.5;
+      var fp = this._symTableToCanvas(fa.u, fa.v, sym);
+      var isHighlighted1C = state.active1CVal !== null && Math.abs(state.active1CVal - fa.val) < 1.8;
       var fx = isPortrait ? fp.x - 41 * mx : fp.x;
-      var fy = isPortrait ? fp.y : fp.y - 41;
+      var fy = isPortrait ? fp.y : fp.y - 41 * my;
 
       if (fa.val === 0) {
         fx = isPortrait ? fp.x - 36 * mx : fp.x + 12 * mx;
-        fy = isPortrait ? fp.y - 14 : fp.y - 38;
+        fy = isPortrait ? fp.y - 14 * my : fp.y - 38 * my;
       }
 
       ctx.font = (isHighlighted1C ? '800 12px' : '700 10.5px') + ' "Pretendard", system-ui, sans-serif';
@@ -425,24 +439,22 @@
     var cueAnchors = SM.CUE_ANCHORS;
     for (var j = 0; j < cueAnchors.length; j++) {
       var ca = cueAnchors[j];
-      var cp = this.tableToCanvas(ca.u, ca.v);
-      var isHighlightedCue = Math.abs(state.cueVal - ca.val) < 1.5;
+      var cp = this._symTableToCanvas(ca.u, ca.v, sym);
+      var isHighlightedCue = Math.abs(state.cueVal - ca.val) < 1.8;
       var cx, cy;
 
       if (ca.rail === 'corner') {
         cx = isPortrait ? cp.x + 36 * mx : cp.x - 36 * mx;
-        cy = cp.y + 36;
+        cy = cp.y + 36 * my;
       } else if (ca.rail === 'long') {
         cx = isPortrait ? cp.x + 41 * mx : cp.x;
-        cy = isPortrait ? cp.y : cp.y + 41;
+        cy = isPortrait ? cp.y : cp.y + 41 * my;
       } else {
-        // short rail
         cx = isPortrait ? cp.x : cp.x - 41 * mx;
-        cy = isPortrait ? cp.y + 41 : cp.y;
+        cy = isPortrait ? cp.y + 41 * my : cp.y;
       }
 
       if (ca.rail === 'corner') {
-        // Highlighted 50 corner badge
         ctx.save();
         ctx.beginPath();
         ctx.arc(cx, cy, 12.5, 0, Math.PI * 2);
@@ -463,26 +475,24 @@
     var thirdAnchors = SM.THIRD_CUSHION_ANCHORS;
     for (var k = 0; k < thirdAnchors.length; k++) {
       var ta = thirdAnchors[k];
-      var tp = this.tableToCanvas(ta.u, ta.v);
-      var isHighlighted3C = Math.abs(state.target3CVal - ta.val) < 1.5;
+      var tp = this._symTableToCanvas(ta.u, ta.v, sym);
+      var isHighlighted3C = Math.abs(state.target3CVal - ta.val) < 1.8;
       var tx, ty;
 
       if (ta.val === 0) {
         tx = tp.x - 14 * mx;
-        ty = isPortrait ? tp.y + 13 : tp.y - 13;
+        ty = isPortrait ? tp.y + 13 * my : tp.y - 13 * my;
       } else if (ta.val === 70) {
         tx = isPortrait ? tp.x - 14 * mx : tp.x + 15 * mx;
-        ty = tp.y - 14;
+        ty = tp.y - 14 * my;
       } else if (ta.rail === 'long') {
         tx = isPortrait ? tp.x - 16 * mx : tp.x;
-        ty = isPortrait ? tp.y : tp.y - 15;
+        ty = isPortrait ? tp.y : tp.y - 15 * my;
       } else {
-        // short rail (80)
         tx = isPortrait ? tp.x : tp.x + 16 * mx;
-        ty = isPortrait ? tp.y - 15 : tp.y;
+        ty = isPortrait ? tp.y - 15 * my : tp.y;
       }
 
-      // Small subtle dark pill behind inner cloth number for crisp legibility
       ctx.save();
       this._roundRect(ctx, tx - 10, ty - 7.5, 20, 15, 4);
       ctx.fillStyle = isHighlighted3C ? 'rgba(244, 63, 94, 0.45)' : 'rgba(6, 26, 46, 0.52)';
@@ -502,41 +512,45 @@
     ctx.restore();
   };
 
-  TableRenderer.prototype._drawRailRoleTags = function (ctx) {
+  TableRenderer.prototype._drawRailRoleTags = function (ctx, sym) {
     var isPortrait = this.orientation === 'portrait';
-    var mir = this.mirrored;
+    var flipU = Boolean(sym && sym.flipU);
+    var flipV = Boolean(sym && sym.flipV);
+    var isLeftRightSwapped = isPortrait ? (this.mirrored !== flipV) : (this.mirrored !== flipU);
+    var isTopBottomSwapped = isPortrait ? flipU : flipV;
+
     ctx.save();
     ctx.font = '700 9.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     if (isPortrait) {
-      // Top short rail: 2C
+      var y2C = isTopBottomSwapped ? this.logicalHeight - 13 : 13;
+      var yTopCorner = isTopBottomSwapped ? this.logicalHeight - 18 : 18;
+      var yBotCorner = isTopBottomSwapped ? 24 : this.logicalHeight - 24;
+
       ctx.fillStyle = 'rgba(226, 232, 240, 0.6)';
-      ctx.fillText('2쿠션 (2C)', this.logicalWidth / 2, 13);
-      // 1C rail tag (top-left normal, top-right mirrored)
+      ctx.fillText('2쿠션 (2C)', this.logicalWidth / 2, y2C);
       ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
-      ctx.fillText('1쿠션', mir ? this.logicalWidth - 24 : 24, 18);
-      // Cue/3C tag (top-right normal, top-left mirrored)
+      ctx.fillText('1쿠션', isLeftRightSwapped ? this.logicalWidth - 24 : 24, yTopCorner);
       ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
-      ctx.fillText('수구/3C', mir ? 26 : this.logicalWidth - 26, 18);
-      // Bottom open wood corner: Cue start tag
+      ctx.fillText('수구/3C', isLeftRightSwapped ? 26 : this.logicalWidth - 26, yTopCorner);
       ctx.fillStyle = 'rgba(251, 191, 36, 0.78)';
-      ctx.fillText('수구수', mir ? this.logicalWidth - 28 : 28, this.logicalHeight - 24);
+      ctx.fillText('수구수', isLeftRightSwapped ? this.logicalWidth - 28 : 28, yBotCorner);
     } else {
-      // Top open wood corner: 1C rail tag
+      var y1C = isTopBottomSwapped ? this.logicalHeight - 22 : 22;
+      var yCueTag = isTopBottomSwapped ? 15 : this.logicalHeight - 15;
+
       ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
-      ctx.fillText('1쿠션', mir ? this.logicalWidth - 28 : 28, 22);
-      // 2C short rail (right normal, left mirrored)
+      ctx.fillText('1쿠션', isLeftRightSwapped ? this.logicalWidth - 28 : 28, y1C);
       ctx.save();
-      ctx.translate(mir ? 13 : this.logicalWidth - 13, this.logicalHeight / 2);
-      ctx.rotate(mir ? -Math.PI / 2 : Math.PI / 2);
+      ctx.translate(isLeftRightSwapped ? 13 : this.logicalWidth - 13, this.logicalHeight / 2);
+      ctx.rotate(isLeftRightSwapped ? -Math.PI / 2 : Math.PI / 2);
       ctx.fillStyle = 'rgba(226, 232, 240, 0.6)';
       ctx.fillText('2쿠션 (2C)', 0, 0);
       ctx.restore();
-      // Bottom open wood corner: Cue/3C tag
       ctx.fillStyle = 'rgba(251, 191, 36, 0.78)';
-      ctx.fillText('수구/3C', mir ? 52 : this.logicalWidth - 52, this.logicalHeight - 15);
+      ctx.fillText('수구/3C', isLeftRightSwapped ? 52 : this.logicalWidth - 52, yCueTag);
     }
 
     ctx.restore();
@@ -582,9 +596,22 @@
       ctx.restore();
     }
 
-    // 2. Draw Target 3C Ball & Cushion Crosshair
+    // 2. Draw Target 1 (Red 3C Ball) & Target 2 (Yellow 2nd Object Ball)
     var tBall = this.getBallCenter(c3Pos.u, c3Pos.v);
     this._drawTargetBall(ctx, tBall, state.target3CVal, state.dragging === 'target', true);
+
+    if (state.calcYellowPos) {
+      var yPos = this.tableToCanvas(state.calcYellowPos.u, state.calcYellowPos.v);
+      this._drawFreeBall(ctx, yPos.x, yPos.y, {
+        label: '2적',
+        isDragging: state.dragging === 'calcYellow',
+        haloColor: 'rgba(250, 204, 21, 0.88)',
+        haloFill: state.dragging === 'calcYellow' ? 'rgba(250, 204, 21, 0.34)' : 'rgba(250, 204, 21, 0.14)',
+        gradStops: ['#fef08a', '#facc15', '#b45309'],
+        stroke: '#fef9c3',
+        textColor: '#422006'
+      });
+    }
 
     // 3. Draw Cue Ball (either on rail or freely inside cloth)
     var cBall = this.getBallCenter(cuePos.u, cuePos.v);
@@ -658,12 +685,28 @@
       }
     }
 
-    // 3. Draw fixed Target 3C Ball & Cue Ball (non-draggable in quiz mode)
+    // 4. Draw fixed Target 1 (Red 3C Ball), Target 2 (Yellow 2nd Object Ball), & Cue Ball
     var tBall = this.getBallCenter(c3Pos.u, c3Pos.v);
     this._drawTargetBall(ctx, tBall, c3Val, false, false);
 
+    // Place 2nd object ball (yellow) along the stage's 3C -> 4C scoring line
+    var refShot = global.SystemMath.calculateShot(cueVal, c3Val);
+    if (refShot && refShot.points && refShot.points.c3 && refShot.points.c4) {
+      var yU = refShot.points.c3.u + (refShot.points.c4.u - refShot.points.c3.u) * 0.58;
+      var yV = refShot.points.c3.v + (refShot.points.c4.v - refShot.points.c3.v) * 0.58;
+      var yPt = this.tableToCanvas(yU, yV);
+      this._drawFreeBall(ctx, yPt.x, yPt.y, {
+        label: '2적',
+        isDragging: false,
+        showHalo: false,
+        gradStops: ['#fef08a', '#facc15', '#b45309'],
+        stroke: '#fef9c3',
+        textColor: '#422006'
+      });
+    }
+
     var cBall = this.getBallCenter(cuePos.u, cuePos.v);
-    this._drawCueBall(ctx, cBall, cueVal, false, false);
+    this._drawCueBall(ctx, cBall, cueVal, false, false, false);
   };
 
   TableRenderer.prototype._drawQuiz1CTargetNode = function (ctx, t, opts) {
@@ -855,64 +898,7 @@
     ctx.restore();
   };
 
-  /* ==================== 3·4·5 Bank Mode Renderer ==================== */
-
-  TableRenderer.prototype._drawBankRailDiamondsAndRuler = function (ctx) {
-    var isPortrait = this.orientation === 'portrait';
-    var mx = this.mirrored ? -1 : 1;
-
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '700 10px "Pretendard", system-ui, sans-serif';
-
-    // Long rails (u = 1..7)
-    for (var u = 1; u <= 7; u++) {
-      var pL1 = this.tableToCanvas(u, 4);
-      var pL2 = this.tableToCanvas(u, 0);
-      if (isPortrait) {
-        this._drawDiamondShape(ctx, pL1.x - 23 * mx, pL1.y, 4.2, '#e8d5a3', 'rgba(0,0,0,0.45)');
-        this._drawDiamondShape(ctx, pL2.x + 23 * mx, pL2.y, 4.2, '#e8d5a3', 'rgba(0,0,0,0.45)');
-        ctx.fillStyle = 'rgba(203, 213, 225, 0.78)';
-        ctx.fillText(String(u), pL1.x - 40 * mx, pL1.y);
-        ctx.fillText(String(u), pL2.x + 40 * mx, pL2.y);
-      } else {
-        this._drawDiamondShape(ctx, pL1.x, pL1.y - 23, 4.2, '#e8d5a3', 'rgba(0,0,0,0.45)');
-        this._drawDiamondShape(ctx, pL2.x, pL2.y + 23, 4.2, '#e8d5a3', 'rgba(0,0,0,0.45)');
-        ctx.fillStyle = 'rgba(203, 213, 225, 0.78)';
-        ctx.fillText(String(u), pL1.x, pL1.y - 40);
-        ctx.fillText(String(u), pL2.x, pL2.y + 40);
-      }
-    }
-
-    // Short rails (v = 1..3)
-    for (var v = 1; v <= 3; v++) {
-      var pS1 = this.tableToCanvas(0, v);
-      var pS2 = this.tableToCanvas(8, v);
-      if (isPortrait) {
-        this._drawDiamondShape(ctx, pS1.x, pS1.y + 23, 4.2, '#e8d5a3', 'rgba(0,0,0,0.45)');
-        this._drawDiamondShape(ctx, pS2.x, pS2.y - 23, 4.2, '#e8d5a3', 'rgba(0,0,0,0.45)');
-        ctx.fillStyle = 'rgba(203, 213, 225, 0.78)';
-        ctx.fillText(String(v), pS1.x, pS1.y + 40);
-        ctx.fillText(String(v), pS2.x, pS2.y - 40);
-      } else {
-        this._drawDiamondShape(ctx, pS1.x - 23 * mx, pS1.y, 4.2, '#e8d5a3', 'rgba(0,0,0,0.45)');
-        this._drawDiamondShape(ctx, pS2.x + 23 * mx, pS2.y, 4.2, '#e8d5a3', 'rgba(0,0,0,0.45)');
-        ctx.fillStyle = 'rgba(203, 213, 225, 0.78)';
-        ctx.fillText(String(v), pS1.x - 40 * mx, pS1.y);
-        ctx.fillText(String(v), pS2.x + 40 * mx, pS2.y);
-      }
-    }
-
-    // Corner origin marker (0)
-    var pOrigin = this.tableToCanvas(0, 0);
-    var ox = isPortrait ? pOrigin.x + 36 * mx : pOrigin.x - 36 * mx;
-    var oy = pOrigin.y + 36;
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.65)';
-    ctx.fillText('0', ox, oy);
-
-    ctx.restore();
-  };
+  /* ==================== Five & Half 3·4·5 Bank Mode Renderer ==================== */
 
   TableRenderer.prototype._drawBankScene = function (ctx, state) {
     var route = state.selectedBankRoute;
@@ -925,7 +911,7 @@
     };
     var col = palette[bankCount] || palette[3];
 
-    // 1. Draw selected N-bank dashed trajectory
+    // 1. Draw selected Five & Half N-bank dashed trajectory
     if (route && route.polyline && route.polyline.length >= 2) {
       var canvasPts = [];
       for (var i = 0; i < route.polyline.length; i++) {
@@ -936,7 +922,30 @@
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      // Soft glow
+      // Amber dotted sighting extension line (Cue Rail Origin -> Cue Ball) matching Five & Half 수구수
+      if (route.railOrigin) {
+        var pOrigin = this.tableToCanvas(route.railOrigin.u, route.railOrigin.v);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(pOrigin.x, pOrigin.y);
+        ctx.lineTo(canvasPts[0].x, canvasPts[0].y);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.82)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(pOrigin.x, pOrigin.y, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.32)';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Soft outer glow
       ctx.beginPath();
       ctx.moveTo(canvasPts[0].x, canvasPts[0].y);
       for (var g = 1; g < canvasPts.length; g++) {
@@ -967,21 +976,20 @@
       // Cushion bounce badges 1C .. NC
       for (var b = 0; b < route.bounces.length; b++) {
         var bp = canvasPts[b + 1];
-        var badgeColor = b === 0 ? col.line : (b === route.bounces.length - 1 ? '#34d399' : '#94a3b8');
+        var badgeColor = b === 0 ? col.line : (b === 2 ? '#fb7185' : (b === route.bounces.length - 1 ? '#34d399' : '#94a3b8'));
         this._drawCushionBadge(ctx, bp.x, bp.y, (b + 1) + 'C', badgeColor);
       }
 
-      // Floating 1C aim point pill inside cloth near first cushion bounce
-      var b1 = route.bounces[0];
+      // Floating 1C Five & Half value pill near 1st cushion bounce
       var bp1 = canvasPts[1];
       var center = this.tableToCanvas(4, 2);
       var vx = center.x - bp1.x;
       var vy = center.y - bp1.y;
       var vLen = Math.hypot(vx, vy) || 1;
-      var pillX = Math.max(FRAME + 38, Math.min(this.logicalWidth - FRAME - 38, bp1.x + (vx / vLen) * 32));
-      var pillY = Math.max(FRAME + 18, Math.min(this.logicalHeight - FRAME - 18, bp1.y + (vy / vLen) * 26));
+      var pillX = Math.max(FRAME + 36, Math.min(this.logicalWidth - FRAME - 36, bp1.x + (vx / vLen) * 32));
+      var pillY = Math.max(FRAME + 18, Math.min(this.logicalHeight - FRAME - 18, bp1.y + (vy / vLen) * 24));
 
-      var aimLabel = '1C ' + b1.railType + ' ' + b1.diamondVal.toFixed(1);
+      var aimLabel = '1C: ' + route.c1Val;
       ctx.font = '800 10.5px "Pretendard", system-ui, sans-serif';
       var tw = ctx.measureText(aimLabel).width;
       this._roundRect(ctx, pillX - tw / 2 - 8, pillY - 10, tw + 16, 20, 10);
@@ -998,11 +1006,11 @@
 
       ctx.restore();
     } else {
-      // No clean route found notice
+      // No clean Five & Half route found notice
       var mid = this.tableToCanvas(4, 2);
       ctx.save();
-      this._roundRect(ctx, mid.x - 114, mid.y - 24, 228, 48, 10);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+      this._roundRect(ctx, mid.x - 122, mid.y - 24, 244, 48, 10);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
       ctx.fill();
       ctx.lineWidth = 1.2;
       ctx.strokeStyle = 'rgba(248, 113, 113, 0.65)';
@@ -1012,31 +1020,48 @@
       ctx.fillStyle = '#fca5a5';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('유효한 ' + bankCount + '뱅크 경로가 없습니다', mid.x, mid.y - 7);
+      ctx.fillText('유효한 파이브&하프 ' + bankCount + '뱅크 경로 없음', mid.x, mid.y - 7);
       ctx.font = '500 10px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
       ctx.fillStyle = '#cbd5e1';
-      ctx.fillText('공 위치를 조금 이동해 보세요', mid.x, mid.y + 9);
+      ctx.fillText('수구나 적구 위치를 조금 이동해 보세요', mid.x, mid.y + 9);
       ctx.restore();
     }
 
-    // 2. Draw freely placed Target Ball (목적구) & Cue Ball (수구)
+    // 2. Draw ALL 3 Carom Balls: 2 Object Balls (Red 1적구 + Yellow 2적구) & White Cue Ball (수구)
     var pCue = this.tableToCanvas(state.bankCuePos.u, state.bankCuePos.v);
-    var pTarget = this.tableToCanvas(state.bankTargetPos.u, state.bankTargetPos.v);
+    var pTarget1 = this.tableToCanvas(state.bankTargetPos.u, state.bankTargetPos.v);
+    var pTarget2 = this.tableToCanvas(state.bankTarget2Pos.u, state.bankTarget2Pos.v);
 
-    this._drawFreeBall(ctx, pTarget.x, pTarget.y, {
-      label: '목표',
+    // Yellow 2nd Object Ball (2적구)
+    this._drawFreeBall(ctx, pTarget2.x, pTarget2.y, {
+      label: '2적',
+      isDragging: state.dragging === 'bankTarget2',
+      showHalo: true,
+      haloColor: 'rgba(250, 204, 21, 0.88)',
+      haloFill: state.dragging === 'bankTarget2' ? 'rgba(250, 204, 21, 0.34)' : 'rgba(250, 204, 21, 0.14)',
+      gradStops: ['#fef08a', '#facc15', '#b45309'],
+      stroke: '#fef9c3',
+      textColor: '#422006'
+    });
+
+    // Red 1st Object Ball (1적구 - Primary Bank Target)
+    this._drawFreeBall(ctx, pTarget1.x, pTarget1.y, {
+      label: '1적',
       isDragging: state.dragging === 'bankTarget',
-      haloColor: 'rgba(244, 63, 94, 0.85)',
+      showHalo: true,
+      haloColor: 'rgba(244, 63, 94, 0.88)',
       haloFill: state.dragging === 'bankTarget' ? 'rgba(244, 63, 94, 0.34)' : 'rgba(244, 63, 94, 0.14)',
       gradStops: ['#fda4af', '#ef4444', '#991b1b'],
       stroke: '#fecdd3',
       textColor: '#ffffff'
     });
 
+    // White Cue Ball (수구)
     this._drawFreeBall(ctx, pCue.x, pCue.y, {
-      label: '수구',
+      label: route ? String(route.cueVal) : '수구',
       isDragging: state.dragging === 'bankCue',
-      haloColor: 'rgba(251, 191, 36, 0.85)',
+      showHalo: true,
+      haloColor: 'rgba(251, 191, 36, 0.88)',
       haloFill: state.dragging === 'bankCue' ? 'rgba(251, 191, 36, 0.34)' : 'rgba(251, 191, 36, 0.14)',
       gradStops: ['#ffffff', '#f8fafc', '#cbd5e1'],
       stroke: '#fbbf24',
@@ -1047,16 +1072,18 @@
   TableRenderer.prototype._drawFreeBall = function (ctx, x, y, opts) {
     ctx.save();
 
-    // Drag halo
-    ctx.beginPath();
-    ctx.arc(x, y, opts.isDragging ? BALL_RADIUS + 9 : BALL_RADIUS + 5.5, 0, Math.PI * 2);
-    ctx.fillStyle = opts.haloFill;
-    ctx.fill();
-    ctx.lineWidth = opts.isDragging ? 2 : 1.2;
-    ctx.strokeStyle = opts.haloColor;
-    ctx.setLineDash(opts.isDragging ? [] : [3, 3]);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // Drag halo (optional)
+    if (opts.showHalo !== false) {
+      ctx.beginPath();
+      ctx.arc(x, y, opts.isDragging ? BALL_RADIUS + 9 : BALL_RADIUS + 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = opts.haloFill;
+      ctx.fill();
+      ctx.lineWidth = opts.isDragging ? 2 : 1.2;
+      ctx.strokeStyle = opts.haloColor;
+      ctx.setLineDash(opts.isDragging ? [] : [3, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // Soft top-down shadow
     ctx.beginPath();
@@ -1078,11 +1105,13 @@
     ctx.strokeStyle = opts.stroke;
     ctx.stroke();
 
-    ctx.font = '800 8.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+    var textStr = String(opts.label);
+    var fSize = textStr.length >= 4 ? 7.5 : 8.5;
+    ctx.font = '800 ' + fSize + 'px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
     ctx.fillStyle = opts.textColor;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(opts.label, x, y + 0.5);
+    ctx.fillText(textStr, x, y + 0.5);
 
     ctx.restore();
   };

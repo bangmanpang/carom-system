@@ -9,17 +9,19 @@
     mirrored: false,          // false: 우→좌 (portrait) / 좌→우 (landscape), true: 좌우 반전
     snapStep: 5,              // 5 or 1
 
-    // Calculator mode values (cuePos supports both rail & free interior table positions)
+    // Calculator mode values (cuePos & calcYellowPos support free interior table positions)
     cueVal: 50,
     cuePos: { u: 0, v: 0 },
     target3CVal: 20,
-    dragging: null,           // null | 'cue' | 'target' | 'bankCue' | 'bankTarget'
+    calcYellowPos: { u: 3.1, v: 2.3 },
+    dragging: null,           // null | 'cue' | 'target' | 'calcYellow' | 'bankCue' | 'bankTarget' | 'bankTarget2'
     activePointerId: null,
 
-    // Bank mode state (free 2-ball placement on 8 x 4 canonical table)
+    // Bank mode state (free 3-ball placement: Cue + Red 1적구 + Yellow 2적구)
     bankCount: 3,             // 3 | 4 | 5
-    bankCuePos: { u: 2.8, v: 1.4 },
-    bankTargetPos: { u: 5.2, v: 2.5 },
+    bankCuePos: { u: 2.0, v: 1.0 },
+    bankTargetPos: { u: 3.0, v: 2.2 },
+    bankTarget2Pos: { u: 2.2, v: 2.9 },
     bankRoutes: [],
     selectedBankRouteIndex: 0,
 
@@ -240,13 +242,14 @@
       });
     }
 
-    // Bank preset position buttons
+    // Bank preset position buttons (Cue, Red 1적구, Yellow 2적구)
     var bankPresetBtns = document.querySelectorAll('[data-bank-preset]');
     for (var pi = 0; pi < bankPresetBtns.length; pi++) {
       bankPresetBtns[pi].addEventListener('click', function (e) {
         var p = e.currentTarget.getAttribute('data-bank-preset').split(',').map(Number);
         state.bankCuePos = { u: p[0], v: p[1] };
         state.bankTargetPos = { u: p[2], v: p[3] };
+        state.bankTarget2Pos = { u: p[4], v: p[5] };
         recalculateBankRoutes(true);
         renderScene();
       });
@@ -343,7 +346,7 @@
     dom.legendFiveHalf.classList.toggle('hidden', isBank);
     dom.legendBank.classList.toggle('hidden', !isBank);
     dom.legendNote.innerHTML = isBank
-      ? '원리: <strong>장-단-장 교대 1차 직선 전개</strong> · 두 공을 배치하면 유효한 장-단-장 3·4·5뱅크(최대 4순위)를 계산합니다.'
+      ? '공식: <strong>파이브 앤 하프 (수구수 − 1쿠션수 = 3쿠션수)</strong> · 4대칭 장-단-장 3·4·5뱅크 탐색'
       : '공식: <strong>수구수 − 3쿠션수 = 1쿠션수</strong> · 4쿠션 지점까지 1차 선형 반사 경로 표시';
 
     if (isCalc) {
@@ -399,14 +402,19 @@
     }
   }
 
-  /* ==================== 3·4·5 Bank System Mode ==================== */
+  /* ==================== Five & Half 3·4·5 Bank System Mode ==================== */
 
   function recalculateBankRoutes(resetSelection) {
     var prevId = (!resetSelection && state.bankRoutes[state.selectedBankRouteIndex])
       ? state.bankRoutes[state.selectedBankRouteIndex].id
       : null;
 
-    state.bankRoutes = SM.findBankPaths(state.bankCuePos, state.bankTargetPos, state.bankCount);
+    state.bankRoutes = SM.findBankPaths(
+      state.bankCuePos,
+      state.bankTargetPos,
+      state.bankCount,
+      state.bankTarget2Pos
+    );
 
     if (prevId) {
       var foundIdx = -1;
@@ -429,9 +437,9 @@
 
     if (!state.bankRoutes || state.bankRoutes.length === 0) {
       dom.bankSummaryTitle.textContent =
-        '현재 배치에서 장-단-장 ' + state.bankCount + '뱅크 유효 경로가 없습니다.';
+        '현재 배치에서 파이브 앤 하프 ' + state.bankCount + '뱅크 경로가 없습니다.';
       dom.bankSummaryDetail.textContent =
-        '흰 공(수구) 또는 빨간 공(목표)을 드래그하거나 다른 뱅크 수(3·4·5뱅크)를 선택해 보세요.';
+        '수구(흰 공) 또는 적구(빨강·노랑)를 드래그하거나 다른 뱅크 수(3·4·5뱅크)를 선택해 보세요.';
       return;
     }
 
@@ -439,8 +447,8 @@
     dom.bankSummaryTitle.textContent =
       (state.selectedBankRouteIndex + 1) + '순위 · ' + activeRoute.patternName;
     dom.bankSummaryDetail.textContent =
-      '1쿠션 조준: ' + activeRoute.firstCushionAim + ' · 입사각 ' + activeRoute.angleDeg +
-      '° · 이동거리 ' + activeRoute.totalLength + '칸 (총 ' + state.bankRoutes.length + '개 경로)';
+      '수구 ' + activeRoute.cueVal + ' − 1C ' + activeRoute.c1Val + ' = 3C ' + activeRoute.c3Val +
+      ' · 이동 ' + activeRoute.totalLength + '칸 (총 ' + state.bankRoutes.length + '개)';
 
     for (var i = 0; i < state.bankRoutes.length; i++) {
       (function (idx, route) {
@@ -449,9 +457,9 @@
         var isActive = idx === state.selectedBankRouteIndex;
         card.className = 'bank-route-card bank-' + state.bankCount + (isActive ? ' active' : '');
         card.innerHTML =
-          '<span class="route-rank">' + (idx === 0 ? '★ 추천 ' : '') + (idx + 1) + '순위</span>' +
-          '<span class="route-seq">' + route.sequence + '</span>' +
-          '<span class="route-meta">1C ' + route.firstCushionAim + ' · ' + route.totalLength + '칸</span>';
+          '<span class="route-rank">' + (idx === 0 ? '★ ' : '') + (idx + 1) + '순위 · ' + route.sym.dirLabel + '</span>' +
+          '<span class="route-seq">수구 ' + route.cueVal + ' → 1C ' + route.c1Val + '</span>' +
+          '<span class="route-meta">3C ' + route.c3Val + ' · ' + route.totalLength + '칸</span>';
         card.addEventListener('click', function () {
           state.selectedBankRouteIndex = idx;
           updateBankUI();
@@ -659,12 +667,18 @@
     if (state.mode === 'bank') {
       var pCueB = renderer.tableToCanvas(state.bankCuePos.u, state.bankCuePos.v);
       var pTargetB = renderer.tableToCanvas(state.bankTargetPos.u, state.bankTargetPos.v);
+      var pTarget2B = renderer.tableToCanvas(state.bankTarget2Pos.u, state.bankTarget2Pos.v);
       var dBankCue = Math.hypot(pt.x - pCueB.x, pt.y - pCueB.y);
       var dBankTarget = Math.hypot(pt.x - pTargetB.x, pt.y - pTargetB.y);
+      var dBankTarget2 = Math.hypot(pt.x - pTarget2B.x, pt.y - pTarget2B.y);
       var bankHitRadius = 36;
 
-      if (dBankCue <= bankHitRadius || dBankTarget <= bankHitRadius) {
-        state.dragging = dBankCue <= dBankTarget ? 'bankCue' : 'bankTarget';
+      var minBankD = Math.min(dBankCue, dBankTarget, dBankTarget2);
+      if (minBankD <= bankHitRadius) {
+        if (minBankD === dBankCue) state.dragging = 'bankCue';
+        else if (minBankD === dBankTarget) state.dragging = 'bankTarget';
+        else state.dragging = 'bankTarget2';
+
         state.activePointerId = e.pointerId;
         dom.canvas.setPointerCapture(e.pointerId);
         dom.canvas.classList.remove('cursor-grab');
@@ -674,18 +688,24 @@
       return;
     }
 
-    // Calculator Mode: check hit on Cue Ball (anywhere on table) or Target 3C Ball
+    // Calculator Mode: check hit on Cue Ball, Red 1적구 (3C), or Yellow 2적구
     var cuePos = state.cuePos;
     var c3Pos = SM.thirdCushionValueToPos(state.target3CVal);
     var cueBall = renderer.getBallCenter(cuePos.u, cuePos.v);
     var targetBall = renderer.getBallCenter(c3Pos.u, c3Pos.v);
+    var yellowBall = renderer.tableToCanvas(state.calcYellowPos.u, state.calcYellowPos.v);
 
     var dCue = Math.hypot(pt.x - cueBall.x, pt.y - cueBall.y);
     var dTarget = Math.hypot(pt.x - targetBall.x, pt.y - targetBall.y);
+    var dYellow = Math.hypot(pt.x - yellowBall.x, pt.y - yellowBall.y);
     var hitRadius = 36;
+    var minCalcD = Math.min(dCue, dTarget, dYellow);
 
-    if (dCue <= hitRadius || dTarget <= hitRadius) {
-      state.dragging = dCue <= dTarget ? 'cue' : 'target';
+    if (minCalcD <= hitRadius) {
+      if (minCalcD === dCue) state.dragging = 'cue';
+      else if (minCalcD === dTarget) state.dragging = 'target';
+      else state.dragging = 'calcYellow';
+
       state.activePointerId = e.pointerId;
       dom.canvas.setPointerCapture(e.pointerId);
       dom.canvas.classList.remove('cursor-grab');
@@ -712,19 +732,33 @@
       return;
     }
 
-    // Bank Mode dragging & hover
+    // Bank Mode dragging & hover (3 balls: Cue, Red 1적구, Yellow 2적구)
     if (state.mode === 'bank') {
-      if (state.dragging === 'bankCue' || state.dragging === 'bankTarget') {
+      if (state.dragging === 'bankCue' || state.dragging === 'bankTarget' || state.dragging === 'bankTarget2') {
         var bTablePt = renderer.canvasToTable(pt.x, pt.y);
         var clampedU = Math.max(0.35, Math.min(7.65, Math.round(bTablePt.u * 20) / 20));
         var clampedV = Math.max(0.35, Math.min(3.65, Math.round(bTablePt.v * 20) / 20));
 
-        var other = state.dragging === 'bankCue' ? state.bankTargetPos : state.bankCuePos;
-        if (Math.hypot(clampedU - other.u, clampedV - other.v) >= 0.45) {
+        var others = [];
+        if (state.dragging !== 'bankCue') others.push(state.bankCuePos);
+        if (state.dragging !== 'bankTarget') others.push(state.bankTargetPos);
+        if (state.dragging !== 'bankTarget2') others.push(state.bankTarget2Pos);
+
+        var clearOfOthers = true;
+        for (var oi = 0; oi < others.length; oi++) {
+          if (Math.hypot(clampedU - others[oi].u, clampedV - others[oi].v) < 0.42) {
+            clearOfOthers = false;
+            break;
+          }
+        }
+
+        if (clearOfOthers) {
           if (state.dragging === 'bankCue') {
             state.bankCuePos = { u: clampedU, v: clampedV };
-          } else {
+          } else if (state.dragging === 'bankTarget') {
             state.bankTargetPos = { u: clampedU, v: clampedV };
+          } else {
+            state.bankTarget2Pos = { u: clampedU, v: clampedV };
           }
           recalculateBankRoutes(false);
           renderScene();
@@ -734,9 +768,11 @@
 
       var hpCue = renderer.tableToCanvas(state.bankCuePos.u, state.bankCuePos.v);
       var hpTarget = renderer.tableToCanvas(state.bankTargetPos.u, state.bankTargetPos.v);
+      var hpTarget2 = renderer.tableToCanvas(state.bankTarget2Pos.u, state.bankTarget2Pos.v);
       var nearBankBall =
         Math.hypot(pt.x - hpCue.x, pt.y - hpCue.y) <= 28 ||
-        Math.hypot(pt.x - hpTarget.x, pt.y - hpTarget.y) <= 28;
+        Math.hypot(pt.x - hpTarget.x, pt.y - hpTarget.y) <= 28 ||
+        Math.hypot(pt.x - hpTarget2.x, pt.y - hpTarget2.y) <= 28;
       dom.canvas.classList.toggle('cursor-grab', nearBankBall);
       return;
     }
@@ -767,6 +803,12 @@
           updateCalculatorUI();
           renderScene();
         }
+      } else if (state.dragging === 'calcYellow') {
+        state.calcYellowPos = {
+          u: Math.max(0.35, Math.min(7.65, Math.round(tablePt.u * 20) / 20)),
+          v: Math.max(0.35, Math.min(3.65, Math.round(tablePt.v * 20) / 20))
+        };
+        renderScene();
       }
       return;
     }
@@ -776,9 +818,11 @@
     var c3Pos = SM.thirdCushionValueToPos(state.target3CVal);
     var cueBall = renderer.getBallCenter(cuePos.u, cuePos.v);
     var targetBall = renderer.getBallCenter(c3Pos.u, c3Pos.v);
+    var yBall = renderer.tableToCanvas(state.calcYellowPos.u, state.calcYellowPos.v);
     var nearBall =
       Math.hypot(pt.x - cueBall.x, pt.y - cueBall.y) <= 28 ||
-      Math.hypot(pt.x - targetBall.x, pt.y - targetBall.y) <= 28;
+      Math.hypot(pt.x - targetBall.x, pt.y - targetBall.y) <= 28 ||
+      Math.hypot(pt.x - yBall.x, pt.y - yBall.y) <= 28;
     dom.canvas.classList.toggle('cursor-grab', nearBall);
   }
 
@@ -829,6 +873,7 @@
         cueVal: shot.cueVal,
         cuePos: state.cuePos,
         target3CVal: state.target3CVal,
+        calcYellowPos: state.calcYellowPos,
         active1CVal: shot.valid ? shot.c1Val : null,
         dragging: state.dragging,
         shot: shot
@@ -840,6 +885,7 @@
         bankCount: state.bankCount,
         bankCuePos: state.bankCuePos,
         bankTargetPos: state.bankTargetPos,
+        bankTarget2Pos: state.bankTarget2Pos,
         selectedBankRoute: activeBankRoute,
         dragging: state.dragging
       });

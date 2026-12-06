@@ -613,13 +613,7 @@
     };
   }
 
-  /* ==================== 3·4·5 Bank System Linear Pathfinder ==================== */
-
-  function foldCoord(val, period) {
-    var twoP = 2 * period;
-    var mod = ((val % twoP) + twoP) % twoP;
-    return mod <= period ? mod : twoP - mod;
-  }
+  /* ==================== Five & Half 3·4·5 Bank System Pathfinder ==================== */
 
   function pointToSegmentDist(px, py, ax, ay, bx, by) {
     var dx = bx - ax;
@@ -630,12 +624,150 @@
     return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
   }
 
-  function isAlternatingLongShort(seqList) {
-    for (var i = 0; i < seqList.length; i++) {
-      var expected = (i % 2 === 0) ? '장' : '단';
-      if (seqList[i] !== expected) return false;
+  /**
+   * Intersect a ray starting at (u0, v0) with direction (du, dv) against the [0,8]x[0,4] cushions.
+   */
+  function traceLinearRayToRail(u0, v0, du, dv, excludeRail) {
+    var bestT = Infinity;
+    var hitU = u0;
+    var hitV = v0;
+    var hitRail = 'long';
+
+    if (du < -1e-6 && excludeRail !== 'u0') {
+      var t0 = (0 - u0) / du;
+      if (t0 > 1e-4 && t0 < bestT) {
+        bestT = t0;
+        hitU = 0;
+        hitV = clamp(v0 + dv * t0, 0, 4);
+        hitRail = 'u0';
+      }
     }
-    return true;
+    if (du > 1e-6 && excludeRail !== 'u8') {
+      var t8 = (8 - u0) / du;
+      if (t8 > 1e-4 && t8 < bestT) {
+        bestT = t8;
+        hitU = 8;
+        hitV = clamp(v0 + dv * t8, 0, 4);
+        hitRail = 'u8';
+      }
+    }
+    if (dv < -1e-6 && excludeRail !== 'v0') {
+      var tv0 = (0 - v0) / dv;
+      if (tv0 > 1e-4 && tv0 < bestT) {
+        bestT = tv0;
+        hitU = clamp(u0 + du * tv0, 0, 8);
+        hitV = 0;
+        hitRail = 'v0';
+      }
+    }
+    if (dv > 1e-6 && excludeRail !== 'v4') {
+      var tv4 = (4 - v0) / dv;
+      if (tv4 > 1e-4 && tv4 < bestT) {
+        bestT = tv4;
+        hitU = clamp(u0 + du * tv4, 0, 8);
+        hitV = 4;
+        hitRail = 'v4';
+      }
+    }
+
+    return { u: hitU, v: hitV, rail: hitRail };
+  }
+
+  var BANK_SYMMETRIES = [
+    { id: 's0', flipU: false, flipV: false, dirLabel: '정방향' },
+    { id: 's1', flipU: false, flipV: true,  dirLabel: '좌우대칭' },
+    { id: 's2', flipU: true,  flipV: false, dirLabel: '상하대칭' },
+    { id: 's3', flipU: true,  flipV: true,  dirLabel: '점대칭' }
+  ];
+
+  function toSymLocal(p, sym) {
+    return {
+      u: sym.flipU ? (8 - p.u) : p.u,
+      v: sym.flipV ? (4 - p.v) : p.v
+    };
+  }
+
+  function fromSymLocal(p, sym) {
+    return {
+      u: sym.flipU ? (8 - p.u) : p.u,
+      v: sym.flipV ? (4 - p.v) : p.v
+    };
+  }
+
+  /**
+   * Evaluate a single Five & Half trajectory in local canonical coordinates for a given 1C value:
+   *   Sighting Ray (1C -> Cue -> Cue Rail Origin S) -> 3C = S - 1C -> 2C -> 3C -> 4C -> 5C -> Post5C
+   */
+  function evalFiveAndHalfChain(lQ, c1, bankCount) {
+    var p1 = firstCushionValueToPos(c1);
+    var origin = projectSightingRayToCueRail(p1.u, lQ.u, lQ.v);
+    if (!origin.validRail || origin.val < 8 || origin.val > 92) return null;
+
+    var cueVal = origin.val;
+    var c3Val = cueVal - c1;
+    // Strict 장-단-장 requires 3C strictly on the 3rd Cushion Long Rail (v = 0, c3 in [2, 68])
+    if (c3Val < 2 || c3Val > 68) return null;
+
+    var p3 = thirdCushionValueToPos(c3Val);
+    if (p3.v > 0.001 || p3.u < 0.15 || p3.u > 7.85) return null;
+
+    var p2 = computeSecondCushionPoint(p1, p3);
+    if (p2.v < 0.14 || p2.v > 3.86) return null;
+
+    // 3C -> 4C linear reflection off v = 0
+    var d3u = p3.u - p2.u;
+    var d3v = Math.abs(p3.v - p2.v); // Bounce upward (+v) from v = 0
+    var p4 = traceLinearRayToRail(p3.u, p3.v, d3u, d3v, 'v0');
+
+    if (bankCount === 3) {
+      return {
+        cueVal: cueVal,
+        c1Val: c1,
+        c3Val: c3Val,
+        railOrigin: { u: origin.u, v: origin.v },
+        bounces: [p1, p2, p3],
+        segA: p3,
+        segB: p4
+      };
+    }
+
+    // Strict 4-bank (장-단-장-단) & 5-bank (장-단-장-단-장) require 4C on Short Rail u = 0
+    if (p4.rail !== 'u0' || p4.v < 0.14 || p4.v > 3.86) return null;
+
+    // 4C -> 5C linear reflection off Short Rail u = 0
+    var d4u = Math.abs(d3u); // Bounce rightward (+u) from u = 0
+    var d4v = d3v;
+    var p5 = traceLinearRayToRail(p4.u, p4.v, d4u, d4v, 'u0');
+
+    if (bankCount === 4) {
+      return {
+        cueVal: cueVal,
+        c1Val: c1,
+        c3Val: c3Val,
+        railOrigin: { u: origin.u, v: origin.v },
+        bounces: [p1, p2, p3, p4],
+        segA: p4,
+        segB: p5
+      };
+    }
+
+    // Strict 5-bank (장-단-장-단-장) requires 5C on Long Rail v = 4
+    if (p5.rail !== 'v4' || p5.u < 0.14 || p5.u > 7.86) return null;
+
+    // 5C -> Post-5C linear reflection off Long Rail v = 4
+    var d5u = d4u;
+    var d5v = -Math.abs(d4v); // Bounce downward (-v) from v = 4
+    var p6 = traceLinearRayToRail(p5.u, p5.v, d5u, d5v, 'v4');
+
+    return {
+      cueVal: cueVal,
+      c1Val: c1,
+      c3Val: c3Val,
+      railOrigin: { u: origin.u, v: origin.v },
+      bounces: [p1, p2, p3, p4, p5],
+      segA: p5,
+      segB: p6
+    };
   }
 
   function classifyBankPattern(bankCount) {
@@ -645,202 +777,175 @@
     return bankCount + '뱅크';
   }
 
+  function getBankSeqString(bankCount) {
+    if (bankCount === 3) return '장-단-장';
+    if (bankCount === 4) return '장-단-장-단';
+    return '장-단-장-단-장';
+  }
+
   /**
-   * Pure 1st-degree linear mirror-unfolding algorithm (zero physics simulation):
-   * Finds strictly alternating Long-Short-Long... (장-단-장 / 장-단-장-단 / 장-단-장-단-장)
-   * N-cushion bank paths from cuePos (u, v) to targetPos (u, v), ranked up to Top 4.
+   * Five & Half 3·4·5 Bank Pathfinder across all 4 table symmetries (max 4 ranked routes).
+   * Every route strictly obeys Five & Half (수구수 - 1쿠션수 = 3쿠션수) and alternates 장-단-장...
+   * Avoids early kisses against BOTH target1Pos (1적구 빨강) and target2Pos (2적구 노랑).
    */
-  function findBankPaths(cuePos, targetPos, bankCount) {
-    var W = 8;
-    var H = 4;
-    var uA = clamp(cuePos.u, 0.25, W - 0.25);
-    var vA = clamp(cuePos.v, 0.25, H - 0.25);
-    var uB = clamp(targetPos.u, 0.25, W - 0.25);
-    var vB = clamp(targetPos.v, 0.25, H - 0.25);
-
-    // Strict alternating 장-단-장... requires exact short/long counts:
-    //   3-bank (장-단-장):       |m| = 1, |n| = 2
-    //   4-bank (장-단-장-단):    |m| = 2, |n| = 2
-    //   5-bank (장-단-장-단-장): |m| = 2, |n| = 3
-    var reqShort = Math.floor(bankCount / 2);
-    var reqLong = Math.ceil(bankCount / 2);
-    var mCandidates = [reqShort, -reqShort];
-    var nCandidates = [reqLong, -reqLong];
-
+  function findBankPaths(cuePos, target1Pos, bankCount, target2Pos) {
     var routes = [];
 
-    for (var mi = 0; mi < mCandidates.length; mi++) {
-      var m = mCandidates[mi];
-      for (var ni = 0; ni < nCandidates.length; ni++) {
-        var n = nCandidates[ni];
+    for (var si = 0; si < BANK_SYMMETRIES.length; si++) {
+      var sym = BANK_SYMMETRIES[si];
+      var lQ = toSymLocal(cuePos, sym);
+      var lT1 = toSymLocal(target1Pos, sym);
+      var lT2 = target2Pos ? toSymLocal(target2Pos, sym) : null;
 
-        // Mirror image of Target B in lattice cell (m, n)
-        var uPrime = (Math.abs(m) % 2 === 0) ? (m * W + uB) : (m * W + (W - uB));
-        var vPrime = (Math.abs(n) % 2 === 0) ? (n * H + vB) : (n * H + (H - vB));
+      // Scan c1 in [3, 70] in 0.5 increments to detect exact sign changes of cross product to lT1
+      var prevC1 = null;
+      var prevCross = null;
+      var bestRouteForSym = null;
 
-        var du = uPrime - uA;
-        var dv = vPrime - vA;
-        var totalLength = Math.hypot(du, dv);
-        if (totalLength < 1e-4) continue;
+      for (var c1 = 3; c1 <= 70; c1 += 0.5) {
+        var ch = evalFiveAndHalfChain(lQ, c1, bankCount);
+        if (!ch) {
+          prevC1 = null;
+          prevCross = null;
+          continue;
+        }
 
-        var crossings = [];
+        var vx = ch.segB.u - ch.segA.u;
+        var vy = ch.segB.v - ch.segA.v;
+        var cross = vx * (lT1.v - ch.segA.v) - vy * (lT1.u - ch.segA.u);
 
-        // Collect all short-rail (u = 8k) crossings
-        if (m > 0) {
-          for (var kPos = 1; kPos <= m; kPos++) {
-            var uLinePos = kPos * W;
-            crossings.push({
-              t: (uLinePos - uA) / du,
-              railType: '단',
-              fixedAxis: 'u',
-              fixedVal: (kPos % 2 === 0) ? 0 : W
-            });
+        if (prevC1 !== null && prevCross !== null && (cross === 0 || (prevCross < 0 && cross > 0) || (prevCross > 0 && cross < 0))) {
+          // Refine exact c1* via 22-step bisection
+          var lo = prevC1;
+          var hi = c1;
+          var fLo = prevCross;
+          var solvedCh = ch;
+          var solvedC1 = c1;
+
+          for (var iter = 0; iter < 22; iter++) {
+            var mid = (lo + hi) * 0.5;
+            var midCh = evalFiveAndHalfChain(lQ, mid, bankCount);
+            if (!midCh) break;
+            var mvx = midCh.segB.u - midCh.segA.u;
+            var mvy = midCh.segB.v - midCh.segA.v;
+            var fMid = mvx * (lT1.v - midCh.segA.v) - mvy * (lT1.u - midCh.segA.u);
+            solvedCh = midCh;
+            solvedC1 = mid;
+            if ((fLo < 0 && fMid < 0) || (fLo > 0 && fMid > 0)) {
+              lo = mid;
+              fLo = fMid;
+            } else {
+              hi = mid;
+            }
           }
-        } else if (m < 0) {
-          for (var kNeg = 0; kNeg >= m + 1; kNeg--) {
-            var uLineNeg = kNeg * W;
-            crossings.push({
-              t: (uLineNeg - uA) / du,
-              railType: '단',
-              fixedAxis: 'u',
-              fixedVal: (Math.abs(kNeg) % 2 === 0) ? 0 : W
-            });
+
+          if (solvedCh) {
+            // Confirm lT1 lies cleanly on the arrival segment segA -> segB
+            var svx = solvedCh.segB.u - solvedCh.segA.u;
+            var svy = solvedCh.segB.v - solvedCh.segA.v;
+            var segLenSq = svx * svx + svy * svy;
+            var proj = segLenSq > 1e-6
+              ? ((lT1.u - solvedCh.segA.u) * svx + (lT1.v - solvedCh.segA.v) * svy) / segLenSq
+              : -1;
+            var perpDist = pointToSegmentDist(
+              lT1.u, lT1.v,
+              solvedCh.segA.u, solvedCh.segA.v,
+              solvedCh.segB.u, solvedCh.segB.v
+            );
+
+            if (proj > 0.03 && proj < 0.99 && perpDist < 0.08) {
+              // Build local polyline [lQ, 1C, 2C, ..., NC, lT1]
+              var localPoly = [lQ];
+              for (var bi = 0; bi < solvedCh.bounces.length; bi++) {
+                localPoly.push(solvedCh.bounces[bi]);
+              }
+              localPoly.push(lT1);
+
+              // Check premature kiss with 1st object ball (lT1) or 2nd object ball (lT2) before cushion N
+              var earlyKiss = false;
+              for (var segIdx = 0; segIdx < bankCount; segIdx++) {
+                var a = localPoly[segIdx];
+                var b = localPoly[segIdx + 1];
+                if (pointToSegmentDist(lT1.u, lT1.v, a.u, a.v, b.u, b.v) < 0.34) {
+                  earlyKiss = true;
+                  break;
+                }
+                if (lT2 && pointToSegmentDist(lT2.u, lT2.v, a.u, a.v, b.u, b.v) < 0.32) {
+                  earlyKiss = true;
+                  break;
+                }
+              }
+
+              if (!earlyKiss) {
+                // Compute total path length & 1st cushion incidence angle
+                var totalLen = 0;
+                for (var li = 0; li < localPoly.length - 1; li++) {
+                  totalLen += Math.hypot(
+                    localPoly[li + 1].u - localPoly[li].u,
+                    localPoly[li + 1].v - localPoly[li].v
+                  );
+                }
+
+                var b1 = solvedCh.bounces[0];
+                var angleDeg = Math.atan2(Math.abs(b1.v - lQ.v), Math.abs(b1.u - lQ.u)) * (180 / Math.PI);
+                var anglePenalty = angleDeg < 16 ? (16 - angleDeg) * 1.4 : (angleDeg > 78 ? (angleDeg - 78) * 1.1 : 0);
+
+                // Small bonus if the continuation after lT1 passes near 2nd object ball (lT2)
+                var secondBallBonus = 0;
+                if (lT2) {
+                  var dAfter = pointToSegmentDist(lT2.u, lT2.v, lT1.u, lT1.v, solvedCh.segB.u, solvedCh.segB.v);
+                  if (dAfter < 0.85) secondBallBonus = -1.5;
+                }
+
+                var score = totalLen + anglePenalty + secondBallBonus;
+
+                // Convert polyline & rail origin back to global canonical coordinates
+                var globalPoly = [];
+                for (var gi = 0; gi < localPoly.length; gi++) {
+                  globalPoly.push(fromSymLocal(localPoly[gi], sym));
+                }
+                var globalBounces = [];
+                for (var gbi = 0; gbi < solvedCh.bounces.length; gbi++) {
+                  globalBounces.push(fromSymLocal(solvedCh.bounces[gbi], sym));
+                }
+
+                var c1Rounded = round1(solvedC1);
+                var c3Rounded = round1(solvedCh.c3Val);
+                var cueRounded = round1(c1Rounded + c3Rounded);
+
+                var candidate = {
+                  id: sym.id,
+                  sym: sym,
+                  bankCount: bankCount,
+                  sequence: getBankSeqString(bankCount),
+                  patternName: classifyBankPattern(bankCount),
+                  cueVal: cueRounded,
+                  c1Val: c1Rounded,
+                  c3Val: c3Rounded,
+                  railOrigin: fromSymLocal(solvedCh.railOrigin, sym),
+                  bounces: globalBounces,
+                  polyline: globalPoly,
+                  postTargetEnd: fromSymLocal(solvedCh.segB, sym),
+                  firstCushionAim: '1C ' + c1Rounded,
+                  angleDeg: Math.round(angleDeg),
+                  totalLength: Math.round(totalLen * 10) / 10,
+                  score: score
+                };
+
+                if (!bestRouteForSym || candidate.score < bestRouteForSym.score) {
+                  bestRouteForSym = candidate;
+                }
+              }
+            }
           }
         }
 
-        // Collect all long-rail (v = 4j) crossings
-        if (n > 0) {
-          for (var jPos = 1; jPos <= n; jPos++) {
-            var vLinePos = jPos * H;
-            crossings.push({
-              t: (vLinePos - vA) / dv,
-              railType: '장',
-              fixedAxis: 'v',
-              fixedVal: (jPos % 2 === 0) ? 0 : H
-            });
-          }
-        } else if (n < 0) {
-          for (var jNeg = 0; jNeg >= n + 1; jNeg--) {
-            var vLineNeg = jNeg * H;
-            crossings.push({
-              t: (vLineNeg - vA) / dv,
-              railType: '장',
-              fixedAxis: 'v',
-              fixedVal: (Math.abs(jNeg) % 2 === 0) ? 0 : H
-            });
-          }
-        }
+        prevC1 = c1;
+        prevCross = cross;
+      }
 
-        if (crossings.length !== bankCount) continue;
-
-        crossings.sort(function (a, b) {
-          return a.t - b.t;
-        });
-
-        // Fold crossings back into [0,8] x [0,4] and check corner clearance
-        var bounces = [];
-        var minCornerClearance = Infinity;
-        var invalidCrossing = false;
-
-        for (var ci = 0; ci < crossings.length; ci++) {
-          var c = crossings[ci];
-          if (c.t <= 0.005 || c.t >= 0.995) {
-            invalidCrossing = true;
-            break;
-          }
-          if (ci > 0 && Math.abs(c.t - crossings[ci - 1].t) < 0.015) {
-            invalidCrossing = true;
-            break;
-          }
-
-          var bu, bv, clearance, diamondVal;
-          if (c.fixedAxis === 'u') {
-            bu = c.fixedVal;
-            bv = foldCoord(vA + dv * c.t, H);
-            clearance = Math.min(bv, H - bv);
-            diamondVal = Math.round(bv * 10) / 10;
-          } else {
-            bu = foldCoord(uA + du * c.t, W);
-            bv = c.fixedVal;
-            clearance = Math.min(bu, W - bu);
-            diamondVal = Math.round(bu * 10) / 10;
-          }
-
-          if (clearance < minCornerClearance) {
-            minCornerClearance = clearance;
-          }
-
-          bounces.push({
-            u: bu,
-            v: bv,
-            railType: c.railType,
-            diamondVal: diamondVal,
-            railEdge: c.fixedAxis === 'u'
-              ? (bu === 0 ? 'u0' : 'u8')
-              : (bv === 0 ? 'v0' : 'v4')
-          });
-        }
-
-        if (invalidCrossing || minCornerClearance < 0.16) continue;
-
-        // Build full polyline: [Cue, 1C, 2C, ..., NC, Target]
-        var polyline = [{ u: uA, v: vA }];
-        var seqList = [];
-        for (var bi = 0; bi < bounces.length; bi++) {
-          polyline.push({ u: bounces[bi].u, v: bounces[bi].v });
-          seqList.push(bounces[bi].railType);
-        }
-        polyline.push({ u: uB, v: vB });
-
-        // Enforce strict alternating 장-단-장(-단)(-장) sequence only
-        if (!isAlternatingLongShort(seqList)) continue;
-
-        // Reject paths that prematurely collide with Target Ball B before completing N cushions
-        var earlyKiss = false;
-        for (var si = 0; si < bankCount; si++) {
-          var dToTarget = pointToSegmentDist(
-            uB, vB,
-            polyline[si].u, polyline[si].v,
-            polyline[si + 1].u, polyline[si + 1].v
-          );
-          if (dToTarget < 0.34) {
-            earlyKiss = true;
-            break;
-          }
-        }
-        if (earlyKiss) continue;
-
-        // Compute 1st cushion incidence angle (degrees from cushion tangent)
-        var firstBounce = bounces[0];
-        var d1u = firstBounce.u - uA;
-        var d1v = firstBounce.v - vA;
-        var angleDeg = firstBounce.railType === '장'
-          ? Math.atan2(Math.abs(d1v), Math.abs(d1u)) * (180 / Math.PI)
-          : Math.atan2(Math.abs(d1u), Math.abs(d1v)) * (180 / Math.PI);
-
-        // Playability score (lower = better recommended route)
-        var anglePenalty = 0;
-        if (angleDeg < 14) anglePenalty = (14 - angleDeg) * 1.4;
-        else if (angleDeg > 78) anglePenalty = (angleDeg - 78) * 1.1;
-
-        var cornerPenalty = minCornerClearance < 0.45 ? (0.45 - minCornerClearance) * 8 : 0;
-        var score = totalLength + anglePenalty + cornerPenalty;
-
-        routes.push({
-          id: m + '_' + n,
-          bankCount: bankCount,
-          m: m,
-          n: n,
-          sequence: seqList.join('-'),
-          patternName: classifyBankPattern(bankCount),
-          bounces: bounces,
-          polyline: polyline,
-          firstCushionAim: firstBounce.railType + ' ' + firstBounce.diamondVal.toFixed(1),
-          firstCushionVal: firstBounce.diamondVal,
-          angleDeg: Math.round(angleDeg),
-          totalLength: Math.round(totalLength * 10) / 10,
-          score: score
-        });
+      if (bestRouteForSym) {
+        routes.push(bestRouteForSym);
       }
     }
 
