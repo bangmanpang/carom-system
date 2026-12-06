@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>백만팽과 함께하는 3쿠션 시스템 마스터</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- Top App Bar -->
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🎱</span>
+        <div class="brand-text">
+          <h1><span class="brand-prefix">백만팽과 함께하는</span> 3쿠션 시스템 마스터</h1>
+          <span class="badge-system">Five &amp; Half · 3·4·5 Bank</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button
+          type="button"
+          class="btn-header-ctrl"
+          id="btnMirror"
+          title="좌우 반전 (공 진행 방향 전환)"
+          aria-label="좌우 반전 방향 전환"
+        >
+          <span aria-hidden="true">⇄</span>
+          <span id="mirrorLabel">우→좌</span>
+        </button>
+        <button
+          type="button"
+          class="btn-header-ctrl"
+          id="btnOrientation"
+          title="당구대 세로/가로 보기 전환"
+          aria-label="당구대 방향 전환"
+        >
+          <span class="orient-icon" id="orientIcon">📱</span>
+          <span id="orientLabel">세로</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mode Switcher (3 Modes) -->
+    <nav class="mode-tabs" role="tablist" aria-label="학습 모드 선택">
+      <button
+        type="button"
+        role="tab"
+        id="tabCalculator"
+        class="mode-tab active"
+        aria-selected="true"
+        data-mode="calculator"
+      >
+        <span class="tab-emoji" aria-hidden="true">📐</span>
+        <span>5&amp;½ 계산기</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tabQuiz"
+        class="mode-tab"
+        aria-selected="false"
+        data-mode="quiz"
+      >
+        <span class="tab-emoji" aria-hidden="true">🎯</span>
+        <span>난구 풀기</span>
+        <span class="quiz-progress-pill" id="quizProgressPill">0/3</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tabBank"
+        class="mode-tab"
+        aria-selected="false"
+        data-mode="bank"
+      >
+        <span class="tab-emoji" aria-hidden="true">⚡</span>
+        <span>3·4·5뱅크</span>
+      </button>
+    </nav>
+
+    <!-- Calculator Mode HUD -->
+    <section class="hud-panel" id="calculatorHud" aria-label="파이브 앤 하프 실시간 공식 계산기">
+      <div class="formula-bar">
+        <div class="formula-chip chip-cue">
+          <span class="chip-label">수구수</span>
+          <strong class="chip-val" id="calcCueVal">50</strong>
+        </div>
+        <span class="formula-op">−</span>
+        <div class="formula-chip chip-3c">
+          <span class="chip-label">3쿠션수</span>
+          <strong class="chip-val" id="calc3CVal">20</strong>
+        </div>
+        <span class="formula-op">=</span>
+        <div class="formula-chip chip-1c" id="calc1CChip">
+          <span class="chip-label">1쿠션수</span>
+          <strong class="chip-val" id="calc1CVal">30</strong>
+        </div>
+      </div>
+
+      <div class="calc-controls">
+        <p class="hud-guide" id="calcStatusText">
+          흰 공(수구)은 테이블 어디든 자유롭게, 빨간 공(3쿠션)은 쿠션 따라 드래그하세요.
+        </p>
+        <div class="calc-actions">
+          <button type="button" class="btn-chip active" id="btnSnapToggle">5단위 스냅</button>
+          <button type="button" class="btn-chip" data-preset="50,20">코너 50→20</button>
+          <button type="button" class="btn-chip" data-preset="70,30">단 70→30</button>
+          <button type="button" class="btn-chip" data-free-preset="3.0,1.5,20">테이블 중앙</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quiz Mode HUD -->
+    <section class="hud-panel hidden" id="quizHud" aria-label="실전 난구 풀기 컨트롤">
+      <div class="stage-selector" id="stageSelector">
+        <!-- Populated dynamically from stages.json -->
+      </div>
+
+      <div class="quiz-prompt-box">
+        <div class="quiz-stage-meta">
+          <span class="stage-badge" id="quizStageBadge">Stage 1 · 입문</span>
+          <div class="quiz-given-values">
+            <span class="mini-pill pill-cue">수구 <b id="quizCueVal">50</b></span>
+            <span class="mini-pill pill-3c">3쿠션 <b id="quiz3CVal">20</b></span>
+          </div>
+        </div>
+        <p class="quiz-instruction">
+          파이브 앤 하프를 적용할 때 <strong>1쿠션 목표 지점</strong>을 터치하세요.
+        </p>
+        <p class="quiz-description" id="quizDescription"></p>
+        <div class="quiz-hint-row">
+          <button type="button" class="btn-hint" id="btnHintToggle">💡 힌트 보기</button>
+          <span class="hint-text hidden" id="quizHintText"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quiz Result Feedback Card -->
+    <section class="quiz-feedback hidden" id="quizFeedback" aria-live="polite">
+      <div class="feedback-header">
+        <span class="feedback-icon" id="feedbackIcon">✅</span>
+        <div>
+          <h2 class="feedback-title" id="feedbackTitle">정답입니다!</h2>
+          <p class="feedback-detail" id="feedbackDetail"></p>
+        </div>
+      </div>
+      <div class="feedback-actions">
+        <button type="button" class="btn-secondary" id="btnRetryStage">다시 풀기</button>
+        <button type="button" class="btn-primary" id="btnNextStage">다음 스테이지 →</button>
+      </div>
+    </section>
+
+    <!-- Bank System Mode HUD (3·4·5 Bank Route Finder) -->
+    <section class="hud-panel hidden" id="bankHud" aria-label="3·4·5뱅크 경로 계산 컨트롤">
+      <div class="bank-top-row">
+        <div class="bank-count-group" role="group" aria-label="뱅크 쿠션 수 선택">
+          <button type="button" class="bank-count-btn active" data-bank-count="3">3뱅크</button>
+          <button type="button" class="bank-count-btn" data-bank-count="4">4뱅크</button>
+          <button type="button" class="bank-count-btn" data-bank-count="5">5뱅크</button>
+        </div>
+        <div class="bank-presets">
+          <button type="button" class="btn-chip" data-bank-preset="1.6,1.1,6.2,2.8">기본</button>
+          <button type="button" class="btn-chip" data-bank-preset="2.2,2.8,5.8,1.2">대각</button>
+          <button type="button" class="btn-chip" data-bank-preset="1.2,0.8,6.8,0.9">코너</button>
+        </div>
+      </div>
+
+      <div class="bank-summary-box">
+        <p class="bank-summary-title" id="bankSummaryTitle">
+          흰 공(수구)과 빨간 공(목표)을 당구대 위에 자유롭게 배치하세요.
+        </p>
+        <p class="bank-summary-detail" id="bankSummaryDetail"></p>
+      </div>
+
+      <div class="bank-route-list" id="bankRouteList" aria-label="추천 뱅크 경로 목록">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- Main 2D Top-Down Billiard Table Canvas -->
+    <main class="table-stage" id="tableStage">
+      <div class="canvas-frame" id="canvasFrame">
+        <canvas
+          id="billiardCanvas"
+          width="408"
+          height="708"
+          aria-label="국제식 대대 2D 탑다운 파이브 앤 하프 당구대"
+        ></canvas>
+      </div>
+    </main>
+
+    <!-- Legend & Reference Footer -->
+    <footer class="legend-bar" id="legendBar">
+      <div class="legend-items" id="legendFiveHalf">
+        <span class="legend-item"><i class="dot dot-cue"></i>수구수 (외곽)</span>
+        <span class="legend-item"><i class="dot dot-1c"></i>1쿠션 (목표)</span>
+        <span class="legend-item"><i class="dot dot-3c"></i>3쿠션 (안쪽)</span>
+        <span class="legend-item"><i class="dot dot-4c"></i>4쿠션 (연장)</span>
+      </div>
+      <div class="legend-items hidden" id="legendBank">
+        <span class="legend-item"><i class="dot dot-cue"></i>수구 (자유 배치)</span>
+        <span class="legend-item"><i class="dot dot-3c"></i>목표 공 (자유 배치)</span>
+        <span class="legend-item"><i class="dot dot-1c"></i>1C 조준점</span>
+        <span class="legend-item"><i class="dot dot-4c"></i>N쿠션 경로</span>
+      </div>
+      <p class="legend-note" id="legendNote">
+        공식: <strong>수구수 − 3쿠션수 = 1쿠션수</strong> · 4쿠션 지점까지 1차 선형 반사 경로 표시
+      </p>
+    </footer>
+  </div>
+
+  <script defer src="js/stagesData.js"></script>
+  <script defer src="js/systemMath.js"></script>
+  <script defer src="js/tableRenderer.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
